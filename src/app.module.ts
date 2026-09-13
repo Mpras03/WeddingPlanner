@@ -18,6 +18,8 @@ import { VendorProductsModule } from './modules/master/vendor-products/vendor-pr
 import { OrdersModule } from './modules/public/orders/orders.module';
 import { OrderPaymentsModule } from './modules/public/order-payments/order-payments.module';
 import { VendorProductReviewsModule } from './modules/public/vendor-product-reviews/vendor-product-reviews.module';
+import { WeddingPlansModule } from './modules/master/wedding-plans/wedding-plans.module';
+import { WeddingTasksModule } from './modules/master/wedding-tasks/wedding-tasks.module';
 
 @Module({
   imports: [
@@ -70,6 +72,10 @@ import { VendorProductReviewsModule } from './modules/public/vendor-product-revi
     OrderPaymentsModule,
 
     VendorProductReviewsModule,
+
+    WeddingPlansModule,
+
+    WeddingTasksModule,
   ],
   controllers: [],
   providers: [],
