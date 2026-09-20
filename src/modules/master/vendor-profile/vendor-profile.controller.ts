@@ -23,6 +23,7 @@ import { CreateVendorProfileDto } from './dto/create-vendor-profile.dto';
 import { UpdateVendorProfileDto } from './dto/update-vendor-profile.dto';
 import { FindAllVendorProfileDto } from './dto/find-all-vendor-profile.dto';
 import { SaveVendorProfileDto } from './dto/save-vendor-profile.dto';
+import { RejectVendorProfileDto } from './dto/reject-vendor-profile.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import {
@@ -34,6 +35,8 @@ import {
   ApiDeleteVendorProfile,
   ApiSaveDraftVendorProfile,
   ApiSubmitVendorProfile,
+  ApiVerifyVendorProfile,
+  ApiRejectVendorProfile,
 } from './decorators/vendor-profile-swagger.decorator';
 
 // Nama field file "verificationDocumentFiles" sengaja dibedakan dari field JSON metadata
@@ -140,6 +143,29 @@ export class VendorProfileController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.vendorProfileService.remove(id);
+  }
+
+  @Put(':id/verify')
+  @ResponseMessage("Success Verify Vendor Profile")
+  @ApiVerifyVendorProfile()
+  verify(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
+  ) {
+    const user = request.user as any;
+    return this.vendorProfileService.verify(id, user?.userId ?? null);
+  }
+
+  @Put(':id/reject')
+  @ResponseMessage("Success Reject Vendor Profile")
+  @ApiRejectVendorProfile()
+  reject(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RejectVendorProfileDto,
+    @Req() request: Request,
+  ) {
+    const user = request.user as any;
+    return this.vendorProfileService.reject(id, dto, user?.userId ?? null);
   }
 
 }

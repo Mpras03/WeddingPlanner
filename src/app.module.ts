@@ -20,6 +20,7 @@ import { OrderPaymentsModule } from './modules/public/order-payments/order-payme
 import { VendorProductReviewsModule } from './modules/public/vendor-product-reviews/vendor-product-reviews.module';
 import { WeddingPlansModule } from './modules/master/wedding-plans/wedding-plans.module';
 import { WeddingTasksModule } from './modules/master/wedding-tasks/wedding-tasks.module';
+import { NotificationsModule } from './modules/public/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -76,6 +77,8 @@ import { WeddingTasksModule } from './modules/master/wedding-tasks/wedding-tasks
     WeddingPlansModule,
 
     WeddingTasksModule,
+
+    NotificationsModule,
   ],
   controllers: [],
   providers: [],

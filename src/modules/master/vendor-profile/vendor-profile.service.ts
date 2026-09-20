@@ -8,15 +8,23 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, ILike, Repository } from 'typeorm';
 import { VendorProfile } from './entities/vendor-profile.entity';
 import { User } from '../users/entities/user.entity';
+import { UserRole } from '../user-roles/entities/user-role.entity';
 import { CreateVendorProfileDto } from './dto/create-vendor-profile.dto';
 import { UpdateVendorProfileDto } from './dto/update-vendor-profile.dto';
 import { FindAllVendorProfileDto } from './dto/find-all-vendor-profile.dto';
 import { SaveVendorProfileDto } from './dto/save-vendor-profile.dto';
+import { RejectVendorProfileDto } from './dto/reject-vendor-profile.dto';
 import { Status } from '../../../common/enums/status.enum';
 import { ContactsService } from '../contacts/contacts.service';
 import { BankAccountsService } from '../bank-accounts/bank-accounts.service';
 import { VerificationDocumentsService } from '../verification-documents/verification-documents.service';
 import { AttachmentService } from '../attachment/attachment.service';
+import { NotificationsService } from '../../public/notifications/notifications.service';
+import { NotificationType } from '../../public/notifications/notification-type.enum';
+
+// Asumsi seed data role: id 1 = Admin (mengikuti pola ROLE_ID_CUSTOMER=2/ROLE_ID_VENDOR=3 yang
+// sudah dihardcode di RegisterService). Sesuaikan kalau ternyata id role Admin berbeda.
+const ROLE_ID_ADMIN = 1;
 
 export interface SaveVendorProfileFiles {
   portfolioImages?: Express.Multer.File[];
@@ -41,6 +49,9 @@ export class VendorProfileService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
 
+    @InjectRepository(UserRole)
+    private readonly userRoleRepository: Repository<UserRole>,
+
     @InjectDataSource()
     private readonly dataSource: DataSource,
 
@@ -48,6 +59,7 @@ export class VendorProfileService {
     private readonly bankAccountsService: BankAccountsService,
     private readonly verificationDocumentsService: VerificationDocumentsService,
     private readonly attachmentService: AttachmentService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   //=========================== GET ALL VENDOR PROFILE (PAGINATION) ======================================
@@ -234,6 +246,70 @@ export class VendorProfileService {
   }
   //========================================================================================
 
+  //=========================== VERIFIKASI VENDOR (admin menyetujui) ======================================
+  // Endpoint ini sengaja terpisah dari update() (yang murni self-service, tidak pernah mengubah
+  // status) — mengikuti pola confirm/reject di OrdersService. Cuma valid dari PENDING_VERIFICATION.
+  async verify(id: number, actorUserId: string | null) {
+    const profile = await this.getProfileOrThrow(id);
+
+    if (profile.status !== Number(Status.PENDING_VERIFICATION)) {
+      throw new ConflictException(
+        'Vendor profile ini tidak sedang menunggu verifikasi',
+      );
+    }
+
+    profile.status = Status.VERIFIED;
+    profile.isVerified = true;
+    profile.rejectReason = null;
+    profile.updatedBy = actorUserId;
+    profile.updatedAt = new Date();
+
+    await this.vendorProfileRepository.save(profile);
+
+    await this.notificationsService.notify({
+      userId: profile.user.id,
+      type: NotificationType.VENDOR_VERIFIED,
+      title: 'Akun vendor terverifikasi',
+      message: `Selamat, akun vendor "${profile.businessName}" Anda telah disetujui.`,
+      referenceTable: 'vendor_profiles',
+      referenceId: profile.id,
+    });
+
+    return await this.getAggregatedProfile(profile.user.id);
+  }
+  //========================================================================================
+
+  //=========================== TOLAK VERIFIKASI VENDOR (admin menolak) ======================================
+  async reject(id: number, dto: RejectVendorProfileDto, actorUserId: string | null) {
+    const profile = await this.getProfileOrThrow(id);
+
+    if (profile.status !== Number(Status.PENDING_VERIFICATION)) {
+      throw new ConflictException(
+        'Vendor profile ini tidak sedang menunggu verifikasi',
+      );
+    }
+
+    profile.status = Status.REJECTED;
+    profile.isVerified = false;
+    profile.rejectReason = dto.rejectReason;
+    profile.updatedBy = actorUserId;
+    profile.updatedAt = new Date();
+
+    await this.vendorProfileRepository.save(profile);
+
+    await this.notificationsService.notify({
+      userId: profile.user.id,
+      type: NotificationType.VENDOR_REJECTED,
+      title: 'Verifikasi akun vendor ditolak',
+      message: `Pengajuan verifikasi akun vendor "${profile.businessName}" ditolak: ${dto.rejectReason}`,
+      referenceTable: 'vendor_profiles',
+      referenceId: profile.id,
+    });
+
+    return await this.getAggregatedProfile(profile.user.id);
+  }
+  //========================================================================================
+
   //=========================== SAVE DRAFT VENDOR PROFILE (status selalu Draft) ======================================
   async saveDraft(
     dto: SaveVendorProfileDto,
@@ -366,6 +442,10 @@ export class VendorProfileService {
       actorUserId,
     );
 
+    if (status === Status.PENDING_VERIFICATION) {
+      await this.notifyAdminsOfVendorSubmission(profile);
+    }
+
     return await this.getAggregatedProfile(dto.userId);
   }
   //========================================================================================
@@ -449,6 +529,26 @@ export class VendorProfileService {
           `Gagal upload file dokumen verifikasi ke-${index}: ${error.message}`,
         );
       }
+    }
+  }
+  //========================================================================================
+
+  //============================ HELPER: NOTIFIKASI SEMUA ADMIN SAAT VENDOR SUBMIT UNTUK VERIFIKASI ==============================
+  private async notifyAdminsOfVendorSubmission(profile: VendorProfile): Promise<void> {
+    const adminUserRoles = await this.userRoleRepository.find({
+      where: { role: { id: ROLE_ID_ADMIN } },
+      relations: { user: true },
+    });
+
+    for (const adminUserRole of adminUserRoles) {
+      await this.notificationsService.notify({
+        userId: adminUserRole.user.id,
+        type: NotificationType.VENDOR_VERIFICATION_SUBMITTED,
+        title: 'Pengajuan verifikasi vendor baru',
+        message: `Vendor "${profile.businessName}" mengajukan verifikasi akun dan perlu ditinjau.`,
+        referenceTable: 'vendor_profiles',
+        referenceId: profile.id,
+      });
     }
   }
   //========================================================================================

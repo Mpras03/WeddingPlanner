@@ -6,6 +6,7 @@ import { OrderPayment } from './entities/order-payment.entity';
 import { Order } from '../orders/entities/order.entity';
 import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
 import { AttachmentModule } from '../../master/attachment/attachment.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { AttachmentModule } from '../../master/attachment/attachment.module';
       CustomerProfile,
     ]),
     AttachmentModule,
+    NotificationsModule,
   ],
   providers: [OrderPaymentsService],
   controllers: [OrderPaymentsController],

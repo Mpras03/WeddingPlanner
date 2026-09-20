@@ -408,3 +408,97 @@ export function ApiSubmitVendorProfile() {
     }),
   );
 }
+
+export function ApiVerifyVendorProfile() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Verifikasi Vendor (admin menyetujui)',
+      description:
+        'Admin menyetujui pengajuan verifikasi vendor yang sedang PENDING_VERIFICATION (status → VERIFIED, isVerified → true).',
+    }),
+    ApiOkResponse({
+      description: 'Berhasil memverifikasi vendor',
+      schema: {
+        example: {
+          statusCode: 200,
+          message: 'Success Verify Vendor Profile',
+          data: { ...sampleAggregatedVendorProfile, status: 3, isVerified: true },
+        },
+      },
+    }),
+    ApiConflictResponse({
+      description: 'Vendor profile ini tidak sedang menunggu verifikasi',
+      schema: {
+        example: {
+          statusCode: 409,
+          message: 'Vendor profile ini tidak sedang menunggu verifikasi',
+          error: 'Conflict',
+        },
+      },
+    }),
+    ApiNotFoundResponse({
+      description: 'Vendor profile tidak ditemukan',
+      schema: {
+        example: {
+          statusCode: 404,
+          message: 'Vendor profile not found',
+          error: 'Not Found',
+        },
+      },
+    }),
+  );
+}
+
+export function ApiRejectVendorProfile() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Tolak Verifikasi Vendor (admin menolak)',
+      description:
+        'Admin menolak pengajuan verifikasi vendor yang sedang PENDING_VERIFICATION (status → REJECTED), disertai alasan.',
+    }),
+    ApiBody({
+      schema: {
+        type: 'object',
+        required: ['rejectReason'],
+        properties: {
+          rejectReason: { type: 'string', example: 'Dokumen legalitas belum lengkap' },
+        },
+      },
+    }),
+    ApiOkResponse({
+      description: 'Berhasil menolak verifikasi vendor',
+      schema: {
+        example: {
+          statusCode: 200,
+          message: 'Success Reject Vendor Profile',
+          data: {
+            ...sampleAggregatedVendorProfile,
+            status: 4,
+            isVerified: false,
+            rejectReason: 'Dokumen legalitas belum lengkap',
+          },
+        },
+      },
+    }),
+    ApiConflictResponse({
+      description: 'Vendor profile ini tidak sedang menunggu verifikasi',
+      schema: {
+        example: {
+          statusCode: 409,
+          message: 'Vendor profile ini tidak sedang menunggu verifikasi',
+          error: 'Conflict',
+        },
+      },
+    }),
+    ApiNotFoundResponse({
+      description: 'Vendor profile tidak ditemukan',
+      schema: {
+        example: {
+          statusCode: 404,
+          message: 'Vendor profile not found',
+          error: 'Not Found',
+        },
+      },
+    }),
+  );
+}

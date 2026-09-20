@@ -30,6 +30,8 @@ import {
   OrderPaymentInstallment,
   OrderPaymentStatus,
 } from '../order-payments/order-payment.enum';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/notification-type.enum';
 
 interface CallerScope {
   customerProfileId: number | null;
@@ -59,6 +61,7 @@ export class OrdersService {
     private readonly dataSource: DataSource,
 
     private readonly orderPaymentsService: OrderPaymentsService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   //=========================== GET ALL ORDER (PAGINATION, discope ke order milik caller) ======================================
@@ -245,6 +248,15 @@ export class OrdersService {
 
     await this.orderRepository.save(order);
 
+    await this.notificationsService.notify({
+      userId: order.customer.user.id,
+      type: NotificationType.ORDER_CONFIRMED,
+      title: 'Pesanan dikonfirmasi',
+      message: `Vendor ${order.vendor.businessName} telah mengonfirmasi pesanan Anda #${order.orderNumber}`,
+      referenceTable: 'orders',
+      referenceId: order.id,
+    });
+
     return await this.findOne(order.id, requestUserId);
   }
   //========================================================================================
@@ -262,6 +274,15 @@ export class OrdersService {
 
     await this.orderRepository.save(order);
 
+    await this.notificationsService.notify({
+      userId: order.customer.user.id,
+      type: NotificationType.ORDER_REJECTED,
+      title: 'Pesanan ditolak vendor',
+      message: `Vendor ${order.vendor.businessName} menolak pesanan Anda #${order.orderNumber}: ${dto.rejectReason}`,
+      referenceTable: 'orders',
+      referenceId: order.id,
+    });
+
     return await this.findOne(order.id, requestUserId);
   }
   //========================================================================================
@@ -278,6 +299,15 @@ export class OrdersService {
 
     await this.orderRepository.save(order);
 
+    await this.notificationsService.notify({
+      userId: order.customer.user.id,
+      type: NotificationType.ORDER_IN_PROGRESS,
+      title: 'Layanan mulai dikerjakan',
+      message: `Vendor ${order.vendor.businessName} mulai mengerjakan pesanan Anda #${order.orderNumber}`,
+      referenceTable: 'orders',
+      referenceId: order.id,
+    });
+
     return await this.findOne(order.id, requestUserId);
   }
   //========================================================================================
@@ -293,6 +323,15 @@ export class OrdersService {
     order.modifiedAt = new Date();
 
     await this.orderRepository.save(order);
+
+    await this.notificationsService.notify({
+      userId: order.customer.user.id,
+      type: NotificationType.ORDER_DELIVERED,
+      title: 'Layanan selesai, perlu konfirmasi',
+      message: `Vendor ${order.vendor.businessName} menyatakan pesanan #${order.orderNumber} sudah selesai. Mohon konfirmasi.`,
+      referenceTable: 'orders',
+      referenceId: order.id,
+    });
 
     return await this.findOne(order.id, requestUserId);
   }
@@ -319,6 +358,15 @@ export class OrdersService {
     order.modifiedAt = new Date();
 
     await this.orderRepository.save(order);
+
+    await this.notificationsService.notify({
+      userId: order.vendor.user.id,
+      type: NotificationType.ORDER_COMPLETED_BY_CUSTOMER,
+      title: 'Customer mengonfirmasi layanan selesai',
+      message: `Customer telah mengonfirmasi pesanan #${order.orderNumber} selesai`,
+      referenceTable: 'orders',
+      referenceId: order.id,
+    });
 
     return await this.findOne(order.id, requestUserId);
   }
@@ -571,7 +619,11 @@ export class OrdersService {
 
     const order = await this.orderRepository.findOne({
       where: { id },
-      relations: { customer: true, vendor: true, vendorProduct: true },
+      relations: {
+        customer: { user: true },
+        vendor: { user: true },
+        vendorProduct: true,
+      },
     });
 
     if (!order) {

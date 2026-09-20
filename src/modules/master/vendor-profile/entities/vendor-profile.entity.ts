@@ -119,7 +119,7 @@ export class VendorProfile {
     type: 'text',
     nullable: true,
   })
-  rejectReason: string;
+  rejectReason: string | null;
 
   @Column({
     name: 'is_verified',
@@ -147,10 +147,11 @@ export class VendorProfile {
 
   @Column({
     name: 'updated_by',
+    type: 'varchar',
     length: 100,
     nullable: true,
   })
-  updatedBy: string;
+  updatedBy: string | null;
 
   @Column({
     name: 'updated_at',

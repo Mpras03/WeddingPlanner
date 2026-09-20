@@ -19,6 +19,8 @@ import {
 } from './order-payment.enum';
 import { ORDER_STATUS_TRANSITIONS, OrderStatus } from '../orders/order-status.enum';
 import { AttachmentService } from '../../master/attachment/attachment.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/notification-type.enum';
 
 export interface CreateOrderPaymentParams {
   orderId: string;
@@ -50,6 +52,7 @@ export class OrderPaymentsService {
     private readonly customerProfileRepository: Repository<CustomerProfile>,
 
     private readonly attachmentService: AttachmentService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   //=========================== GET ALL ORDER PAYMENT (PAGINATION) ======================================
@@ -189,6 +192,15 @@ export class OrderPaymentsService {
 
     await this.orderPaymentRepository.save(payment);
 
+    await this.notificationsService.notify({
+      userId: payment.order.vendor.user.id,
+      type: NotificationType.PAYMENT_PROOF_SUBMITTED,
+      title: 'Bukti pembayaran perlu diperiksa',
+      message: `Customer mengirim bukti pembayaran untuk pesanan #${payment.order.orderNumber}`,
+      referenceTable: 'order_payments',
+      referenceId: payment.id,
+    });
+
     return await this.findOne(payment.id);
   }
   //========================================================================================
@@ -208,6 +220,15 @@ export class OrderPaymentsService {
 
     await this.orderPaymentRepository.save(payment);
 
+    await this.notificationsService.notify({
+      userId: payment.order.customer.user.id,
+      type: NotificationType.PAYMENT_VERIFIED,
+      title: 'Pembayaran berhasil diverifikasi',
+      message: `Pembayaran untuk pesanan #${payment.order.orderNumber} sudah diverifikasi`,
+      referenceTable: 'order_payments',
+      referenceId: payment.id,
+    });
+
     const order = await this.orderRepository.findOne({
       where: { id: payment.order.id },
     });
@@ -221,6 +242,15 @@ export class OrderPaymentsService {
       order.modifiedBy = actorUserId;
       order.modifiedAt = new Date();
       await this.orderRepository.save(order);
+
+      await this.notificationsService.notify({
+        userId: payment.order.vendor.user.id,
+        type: NotificationType.NEW_ORDER,
+        title: 'Ada pesanan baru',
+        message: `Pesanan #${payment.order.orderNumber} menunggu konfirmasi Anda`,
+        referenceTable: 'orders',
+        referenceId: payment.order.id,
+      });
     }
 
     return await this.findOne(payment.id);
@@ -238,6 +268,15 @@ export class OrderPaymentsService {
     payment.modifiedAt = new Date();
 
     await this.orderPaymentRepository.save(payment);
+
+    await this.notificationsService.notify({
+      userId: payment.order.customer.user.id,
+      type: NotificationType.PAYMENT_REJECTED,
+      title: 'Bukti pembayaran ditolak',
+      message: `Bukti pembayaran untuk pesanan #${payment.order.orderNumber} ditolak: ${dto.rejectReason}`,
+      referenceTable: 'order_payments',
+      referenceId: payment.id,
+    });
 
     return await this.findOne(payment.id);
   }
@@ -293,7 +332,10 @@ export class OrderPaymentsService {
   private async getPaymentOrThrow(id: string): Promise<OrderPayment> {
     const payment = await this.orderPaymentRepository.findOne({
       where: { id },
-      relations: { order: { customer: true }, bankAccount: true },
+      relations: {
+        order: { customer: { user: true }, vendor: { user: true } },
+        bankAccount: true,
+      },
     });
 
     if (!payment) {

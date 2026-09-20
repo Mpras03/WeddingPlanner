@@ -8,6 +8,7 @@ import { VendorProfile } from '../../master/vendor-profile/entities/vendor-profi
 import { VendorProduct } from '../../master/vendor-products/entities/vendor-product.entity';
 import { BankAccount } from '../../master/bank-accounts/entities/bank-account.entity';
 import { OrderPaymentsModule } from '../order-payments/order-payments.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { OrderPaymentsModule } from '../order-payments/order-payments.module';
       BankAccount,
     ]),
     OrderPaymentsModule,
+    NotificationsModule,
   ],
   providers: [OrdersService],
   controllers: [OrdersController],
