@@ -7,6 +7,7 @@ import { VendorProfile } from '../vendor-profile/entities/vendor-profile.entity'
 import { Order } from '../../public/orders/entities/order.entity';
 import { VendorProductReview } from '../../public/vendor-product-reviews/entities/vendor-product-review.entity';
 import { AttachmentModule } from '../attachment/attachment.module';
+import { CallerContextModule } from '../../../common/auth/caller-context.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { AttachmentModule } from '../attachment/attachment.module';
       VendorProductReview,
     ]),
     AttachmentModule,
+    CallerContextModule,
   ],
   providers: [VendorProductsService],
   controllers: [VendorProductsController],

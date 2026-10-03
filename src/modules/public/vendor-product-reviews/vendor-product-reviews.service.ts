@@ -1,7 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
-  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -15,6 +13,14 @@ import { CustomerProfile } from '../../master/customer-profile/entities/customer
 import { CreateVendorProductReviewDto } from './dto/create-vendor-product-review.dto';
 import { FindAllVendorProductReviewDto } from './dto/find-all-vendor-product-review.dto';
 import { AttachmentService } from '../../master/attachment/attachment.service';
+import {
+  AppErrorCode,
+  appConflict,
+  appForbidden,
+} from '../../../common/errors/app-error';
+
+// Kode error Postgres untuk pelanggaran UNIQUE constraint (order_id di vendor_product_reviews).
+const PG_UNIQUE_VIOLATION = '23505';
 
 export interface VendorProductReviewFiles {
   images?: Express.Multer.File[];
@@ -126,7 +132,7 @@ export class VendorProductReviewsService {
       throw new NotFoundException('Order not found');
     }
     if (order.customer.id !== customer.id) {
-      throw new ForbiddenException('Anda hanya dapat mengulas order milik sendiri');
+      throw appForbidden('Anda hanya dapat mengulas order milik sendiri');
     }
     if (order.status !== (OrderStatus.COMPLETED as string)) {
       throw new BadRequestException('Order belum selesai, belum bisa diulas');
@@ -136,7 +142,7 @@ export class VendorProductReviewsService {
       where: { order: { id: order.id } },
     });
     if (existing) {
-      throw new ConflictException('Order ini sudah pernah diulas');
+      throw appConflict(AppErrorCode.DUPLICATE_REVIEW, 'Order ini sudah pernah diulas');
     }
 
     const review = this.vendorProductReviewRepository.create({
@@ -151,7 +157,17 @@ export class VendorProductReviewsService {
       createdAt: new Date(),
     });
 
-    const saved = await this.vendorProductReviewRepository.save(review);
+    // Pengecekan `existing` di atas tidak menutup race condition (double klik kirim ulasan) —
+    // UNIQUE(order_id) di database yang menjadi penjaga terakhir, diterjemahkan jadi 409.
+    let saved: VendorProductReview;
+    try {
+      saved = await this.vendorProductReviewRepository.save(review);
+    } catch (error: any) {
+      if (error?.code === PG_UNIQUE_VIOLATION) {
+        throw appConflict(AppErrorCode.DUPLICATE_REVIEW, 'Order ini sudah pernah diulas');
+      }
+      throw error;
+    }
 
     await this.attachReviewImages(saved.id, files.images ?? [], String(requestUserId));
 

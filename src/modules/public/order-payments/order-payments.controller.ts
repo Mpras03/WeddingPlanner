@@ -24,6 +24,7 @@ import {
   ApiSubmitOrderPaymentProof,
   ApiVerifyOrderPayment,
   ApiRejectOrderPayment,
+  ApiFindOrderPaymentProofs,
 } from './decorators/order-payments-swagger.decorator';
 
 @ApiTags('Order Payments')
@@ -41,8 +42,10 @@ export class OrderPaymentsController {
   @ApiFindAllOrderPayment()
   findAll(
     @Query() query: FindAllOrderPaymentDto,
+    @Req() request: Request,
   ) {
-    return this.orderPaymentsService.findAll(query);
+    const user = request.user as any;
+    return this.orderPaymentsService.findAll(query, user?.userId ?? null);
   }
 
   @Get(':id')
@@ -50,8 +53,21 @@ export class OrderPaymentsController {
   @ApiFindOneOrderPayment()
   findOne(
     @Param('id') id: string,
+    @Req() request: Request,
   ) {
-    return this.orderPaymentsService.findOne(id);
+    const user = request.user as any;
+    return this.orderPaymentsService.findOne(id, user?.userId ?? null);
+  }
+
+  @Get(':id/proofs')
+  @ResponseMessage("Success Get Payment Proof History")
+  @ApiFindOrderPaymentProofs()
+  findProofs(
+    @Param('id') id: string,
+    @Req() request: Request,
+  ) {
+    const user = request.user as any;
+    return this.orderPaymentsService.findProofs(id, user?.userId ?? null);
   }
 
   @Put(':id/proof')

@@ -23,7 +23,23 @@ const exampleAttachment = {
 
 export function ApiFindAllAttachment() {
   return applyDecorators(
-    ApiOperation({ summary: 'Get All Attachment (Pagination)' }),
+    ApiOperation({
+      summary: 'Get All Attachment (Pagination)',
+      description:
+        'Non-admin WAJIB mengirim referenceTable & referenceId (400 bila tidak). Akses dibatasi per tabel referensi: vendor_profiles/vendor_products/vendor_product_reviews boleh dibaca semua user login; customer_profiles hanya pemilik, vendor yang pernah menerima pesanannya, dan admin; verification_documents hanya pemilik & admin; order_payments/order_messages hanya customer & vendor pesanan tsb dan admin; tabel lain hanya pengunggah & admin. Upload/ubah/hapus hanya pemilik referensi (bukti bayar & gambar chat hanya lewat endpoint khususnya). Ditolak → 403 code FORBIDDEN_RESOURCE.',
+    }),
+    ApiResponse({
+      status: 403,
+      description: 'Tidak berhak mengakses lampiran ini',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses lampiran ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiQuery({
       name: 'referenceTable',
       required: false,
@@ -54,7 +70,19 @@ export function ApiFindAllAttachment() {
 
 export function ApiFindOneAttachment() {
   return applyDecorators(
-    ApiOperation({ summary: 'Get Attachment By Id' }),
+    ApiOperation({ summary: 'Get Attachment By Id', description: 'Akses dibatasi per tabel referensi: vendor_profiles/vendor_products/vendor_product_reviews boleh dibaca semua user login; customer_profiles hanya pemilik, vendor yang pernah menerima pesanannya, dan admin; verification_documents hanya pemilik & admin; order_payments/order_messages hanya customer & vendor pesanan tsb dan admin; tabel lain hanya pengunggah & admin. Upload/ubah/hapus hanya pemilik referensi (bukti bayar & gambar chat hanya lewat endpoint khususnya). Ditolak → 403 code FORBIDDEN_RESOURCE.' }),
+    ApiResponse({
+      status: 403,
+      description: 'Tidak berhak mengakses lampiran ini',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses lampiran ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiResponse({
       status: 200,
       description: 'Success Get Attachment By Id',
@@ -82,7 +110,19 @@ export function ApiFindOneAttachment() {
 
 export function ApiCreateAttachment() {
   return applyDecorators(
-    ApiOperation({ summary: 'Upload Attachment' }),
+    ApiOperation({ summary: 'Upload Attachment', description: 'Akses dibatasi per tabel referensi: vendor_profiles/vendor_products/vendor_product_reviews boleh dibaca semua user login; customer_profiles hanya pemilik, vendor yang pernah menerima pesanannya, dan admin; verification_documents hanya pemilik & admin; order_payments/order_messages hanya customer & vendor pesanan tsb dan admin; tabel lain hanya pengunggah & admin. Upload/ubah/hapus hanya pemilik referensi (bukti bayar & gambar chat hanya lewat endpoint khususnya). Ditolak → 403 code FORBIDDEN_RESOURCE.' }),
+    ApiResponse({
+      status: 403,
+      description: 'Tidak berhak mengakses lampiran ini',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses lampiran ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiBody({
       schema: {
         type: 'object',
@@ -124,7 +164,19 @@ export function ApiCreateAttachment() {
 
 export function ApiUpdateAttachment() {
   return applyDecorators(
-    ApiOperation({ summary: 'Update Attachment Metadata' }),
+    ApiOperation({ summary: 'Update Attachment Metadata', description: 'Akses dibatasi per tabel referensi: vendor_profiles/vendor_products/vendor_product_reviews boleh dibaca semua user login; customer_profiles hanya pemilik, vendor yang pernah menerima pesanannya, dan admin; verification_documents hanya pemilik & admin; order_payments/order_messages hanya customer & vendor pesanan tsb dan admin; tabel lain hanya pengunggah & admin. Upload/ubah/hapus hanya pemilik referensi (bukti bayar & gambar chat hanya lewat endpoint khususnya). Ditolak → 403 code FORBIDDEN_RESOURCE.' }),
+    ApiResponse({
+      status: 403,
+      description: 'Tidak berhak mengakses lampiran ini',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses lampiran ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiResponse({
       status: 200,
       description: 'Success Update Attachment',
@@ -156,7 +208,19 @@ export function ApiUpdateAttachment() {
 
 export function ApiDeleteAttachment() {
   return applyDecorators(
-    ApiOperation({ summary: 'Delete Attachment (removes stored file too)' }),
+    ApiOperation({ summary: 'Delete Attachment (removes stored file too)', description: 'Akses dibatasi per tabel referensi: vendor_profiles/vendor_products/vendor_product_reviews boleh dibaca semua user login; customer_profiles hanya pemilik, vendor yang pernah menerima pesanannya, dan admin; verification_documents hanya pemilik & admin; order_payments/order_messages hanya customer & vendor pesanan tsb dan admin; tabel lain hanya pengunggah & admin. Upload/ubah/hapus hanya pemilik referensi (bukti bayar & gambar chat hanya lewat endpoint khususnya). Ditolak → 403 code FORBIDDEN_RESOURCE.' }),
+    ApiResponse({
+      status: 403,
+      description: 'Tidak berhak mengakses lampiran ini',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses lampiran ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiResponse({
       status: 200,
       description: 'Success Delete Attachment',
@@ -184,7 +248,19 @@ export function ApiDeleteAttachment() {
 
 export function ApiGetAttachmentFile() {
   return applyDecorators(
-    ApiOperation({ summary: 'Get Attachment File (binary/blob stream)' }),
+    ApiOperation({ summary: 'Get Attachment File (binary/blob stream)', description: 'Akses dibatasi per tabel referensi: vendor_profiles/vendor_products/vendor_product_reviews boleh dibaca semua user login; customer_profiles hanya pemilik, vendor yang pernah menerima pesanannya, dan admin; verification_documents hanya pemilik & admin; order_payments/order_messages hanya customer & vendor pesanan tsb dan admin; tabel lain hanya pengunggah & admin. Upload/ubah/hapus hanya pemilik referensi (bukti bayar & gambar chat hanya lewat endpoint khususnya). Ditolak → 403 code FORBIDDEN_RESOURCE.' }),
+    ApiResponse({
+      status: 403,
+      description: 'Tidak berhak mengakses lampiran ini',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses lampiran ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiResponse({ status: 200, description: 'Binary file stream' }),
     ApiResponse({
       status: 404,

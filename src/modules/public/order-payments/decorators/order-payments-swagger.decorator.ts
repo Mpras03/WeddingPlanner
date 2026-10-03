@@ -6,6 +6,8 @@ import {
   ApiOkResponse,
   ApiBadRequestResponse,
   ApiNotFoundResponse,
+  ApiForbiddenResponse,
+  ApiConflictResponse,
 } from '@nestjs/swagger';
 import { OrderPaymentInstallment, OrderPaymentStatus } from '../order-payment.enum';
 
@@ -33,15 +35,85 @@ const sampleOrderPayment = {
   modifiedAt: null,
 };
 
+const sampleProofHistory = [
+  {
+    id: '12',
+    attachmentId: '41',
+    status: OrderPaymentStatus.WAITING_VERIFICATION,
+    rejectReason: null,
+    submittedAt: '2026-08-03T09:00:00.000Z',
+    reviewedAt: null,
+  },
+  {
+    id: '11',
+    attachmentId: '40',
+    status: OrderPaymentStatus.REJECTED,
+    rejectReason: 'Nominal transfer tidak sesuai dengan tagihan',
+    submittedAt: '2026-08-02T09:00:00.000Z',
+    reviewedAt: '2026-08-02T10:00:00.000Z',
+  },
+];
+
 const sampleAggregatedOrderPayment = {
   ...sampleOrderPayment,
   // Cuma id attachment yang dikirim — file aslinya di-load dari frontend lewat GET /attachments/:id/file (blob).
+  // proofAttachmentId = bukti TERBARU (kompatibel dengan versi lama); histori lengkap ada di proofs[].
   proofAttachmentId: null,
+  proofs: [],
 };
+
+const forbiddenPaymentResponse = ApiForbiddenResponse({
+  description: 'Caller bukan pemilik pembayaran (customer/vendor order ini) atau admin',
+  schema: {
+    example: {
+      statusCode: 403,
+      error: 'Forbidden',
+      message: 'Anda tidak berhak mengakses pembayaran ini',
+      code: 'FORBIDDEN_RESOURCE',
+    },
+  },
+});
+
+const alreadyProcessedPaymentResponse = ApiConflictResponse({
+  description: 'Pembayaran sudah diproses sebelumnya (klik ganda / diproses user lain)',
+  schema: {
+    example: {
+      statusCode: 409,
+      error: 'Conflict',
+      message: 'Pembayaran ini sudah diproses sebelumnya',
+      code: 'PAYMENT_ALREADY_PROCESSED',
+    },
+  },
+});
+
+export function ApiFindOrderPaymentProofs() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Get Histori Bukti Pembayaran',
+      description:
+        'Daftar semua bukti transfer yang pernah diupload untuk pembayaran ini (terbaru dulu), lengkap dengan status & alasan penolakan per percobaan. Hanya customer/vendor pemilik order atau admin.',
+    }),
+    ApiOkResponse({
+      description: 'Berhasil mengambil histori bukti pembayaran',
+      schema: {
+        example: {
+          status: true,
+          message: 'Success Get Payment Proof History',
+          data: sampleProofHistory,
+        },
+      },
+    }),
+    forbiddenPaymentResponse,
+  );
+}
 
 export function ApiFindAllOrderPayment() {
   return applyDecorators(
-    ApiOperation({ summary: 'Get All Order Payment' }),
+    ApiOperation({
+      summary: 'Get All Order Payment',
+      description:
+        'Discope ke caller: admin melihat semua, customer hanya pembayaran order miliknya, vendor hanya pembayaran order untuk produknya.',
+    }),
     ApiQuery({
       name: 'orderId',
       required: false,
@@ -92,7 +164,7 @@ export function ApiFindOneOrderPayment() {
     ApiOperation({
       summary: 'Get Order Payment By Id',
       description:
-        'Mengembalikan order payment beserta proofAttachmentId. Attachment hanya dikirim sebagai id — file aslinya di-load terpisah lewat GET /attachments/:id/file (blob).',
+        'Mengembalikan order payment beserta proofAttachmentId (bukti terbaru) dan proofs[] (histori semua bukti + alasan tolak). Hanya customer/vendor pemilik order atau admin. Attachment hanya dikirim sebagai id — file aslinya di-load terpisah lewat GET /attachments/:id/file (blob).',
     }),
     ApiOkResponse({
       description: 'Berhasil mengambil data order payment berdasarkan id',
@@ -122,7 +194,7 @@ export function ApiSubmitOrderPaymentProof() {
     ApiOperation({
       summary: 'Submit / Upload Ulang Bukti Pembayaran',
       description:
-        'Upload bukti transfer untuk installment pembayaran ini. Menggantikan bukti lama bila sebelumnya sudah ada (mis. setelah ditolak admin), dan mengubah status jadi WAITING_VERIFICATION.',
+        'Upload bukti transfer (customer pemilik order). Bukti lama TIDAK dihapus — tersimpan sebagai histori di proofs[]. Hanya valid dari WAITING_PAYMENT/REJECTED; status menjadi WAITING_VERIFICATION. 409 PAYMENT_ALREADY_PROCESSED bila sudah dikirim/diproses.',
     }),
     ApiBody({
       schema: {
@@ -147,7 +219,8 @@ export function ApiSubmitOrderPaymentProof() {
             ...sampleAggregatedOrderPayment,
             status: OrderPaymentStatus.WAITING_VERIFICATION,
             paidAt: '2026-08-02T09:00:00.000Z',
-            proofAttachmentId: '40',
+            proofAttachmentId: '41',
+            proofs: sampleProofHistory,
           },
         },
       },
@@ -168,10 +241,12 @@ export function ApiSubmitOrderPaymentProof() {
 export function ApiVerifyOrderPayment() {
   return applyDecorators(
     ApiOperation({
-      summary: 'Verifikasi Pembayaran (admin)',
+      summary: 'Verifikasi Pembayaran (vendor pemilik order / admin)',
       description:
-        'Menandai pembayaran sebagai PAID. Kalau order masih PENDING_PAYMENT, order otomatis dimajukan ke WAITING_VENDOR_CONFIRMATION.',
+        'Menandai pembayaran sebagai PAID. Kalau order masih PENDING_PAYMENT, order otomatis dimajukan ke WAITING_VENDOR_CONFIRMATION. Hanya vendor penerima order atau admin (403). Klik ganda → 409 PAYMENT_ALREADY_PROCESSED.',
     }),
+    forbiddenPaymentResponse,
+    alreadyProcessedPaymentResponse,
     ApiOkResponse({
       description: 'Berhasil memverifikasi pembayaran',
       schema: {
@@ -213,10 +288,12 @@ export function ApiVerifyOrderPayment() {
 export function ApiRejectOrderPayment() {
   return applyDecorators(
     ApiOperation({
-      summary: 'Tolak Pembayaran (admin)',
+      summary: 'Tolak Pembayaran (vendor pemilik order / admin)',
       description:
-        'Menolak bukti pembayaran (mis. nominal tidak sesuai, atau "minta upload ulang"). Customer perlu submit ulang bukti lewat endpoint proof.',
+        'Menolak bukti pembayaran (mis. nominal tidak sesuai, atau "minta upload ulang"). Alasan tersimpan di rejectReason pembayaran dan di proofs[] bukti terkait. Customer perlu submit ulang bukti lewat endpoint proof.',
     }),
+    forbiddenPaymentResponse,
+    alreadyProcessedPaymentResponse,
     ApiBody({
       schema: {
         type: 'object',

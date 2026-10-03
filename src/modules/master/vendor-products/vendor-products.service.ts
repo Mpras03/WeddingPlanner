@@ -5,23 +5,65 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Repository } from 'typeorm';
+import { Brackets, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { VendorProduct } from './entities/vendor-product.entity';
 import { VendorProfile } from '../vendor-profile/entities/vendor-profile.entity';
 import { Order } from '../../public/orders/entities/order.entity';
-import { OrderStatus } from '../../public/orders/order-status.enum';
+import {
+  DATE_LOCKING_ORDER_STATUSES,
+  OrderStatus,
+  PENDING_PAYMENT_HOLD_HOURS,
+} from '../../public/orders/order-status.enum';
+import { OrderPaymentStatus } from '../../public/order-payments/order-payment.enum';
 import { VendorProductReview } from '../../public/vendor-product-reviews/entities/vendor-product-review.entity';
 import { CreateVendorProductDto } from './dto/create-vendor-product.dto';
 import { UpdateVendorProductDto } from './dto/update-vendor-product.dto';
-import { FindAllVendorProductDto } from './dto/find-all-vendor-product.dto';
+import {
+  FindAllVendorProductDto,
+  VendorProductSortBy,
+} from './dto/find-all-vendor-product.dto';
 import { AttachmentService } from '../attachment/attachment.service';
+import { VendorProductStatus } from './vendor-product-status.enum';
+import { Status } from '../../../common/enums/status.enum';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
+import { AppErrorCode, appForbidden } from '../../../common/errors/app-error';
 
 export interface VendorProductFiles {
   images?: Express.Multer.File[];
 }
 
+export type AvailabilityReason = 'DATE_FULL' | 'PAST_DATE' | 'PRODUCT_UNAVAILABLE';
+
+export interface AvailabilityResult {
+  vendorProductId: string;
+  eventDate: string;
+  available: boolean;
+  capacity: number;
+  bookedCount: number;
+  remaining: number;
+  reason: AvailabilityReason | null;
+  message: string;
+}
+
 const VENDOR_PRODUCT_REFERENCE_TABLE = 'vendor_products';
 const PRODUCT_IMAGE_ATTACHMENT_CATEGORY = 'product_image';
+
+const AVERAGE_RATING_SUBQUERY = `(SELECT COALESCE(AVG(r.rating), 0) FROM public.vendor_product_reviews r WHERE r.vendor_product_id = product.id AND r.active = true)`;
+const SOLD_COUNT_SUBQUERY = `(SELECT COUNT(*) FROM public.orders o WHERE o.vendor_product_id = product.id AND o.status = '${OrderStatus.COMPLETED}')`;
+
+// "Hari ini" mengikuti timezone proses (main.ts memaksa TZ=Asia/Jakarta), format YYYY-MM-DD.
+export function todayDateString(now: Date = new Date()): string {
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+// Value/label kategori dibandingkan tanpa peka huruf besar/kecil dan "_"/"-" dianggap spasi —
+// sama seperti categoryMatches() di MarketplaceExplorer frontend.
+function normalizeCategory(value: string): string {
+  return value.trim().toLowerCase().replace(/[_-]+/g, ' ');
+}
 
 @Injectable()
 export class VendorProductsService {
@@ -42,34 +84,52 @@ export class VendorProductsService {
     private readonly vendorProductReviewRepository: Repository<VendorProductReview>,
 
     private readonly attachmentService: AttachmentService,
+    private readonly callerContextService: CallerContextService,
   ) {}
 
-  //=========================== GET ALL VENDOR PRODUCT (PAGINATION) ======================================
+  //=========================== GET ALL VENDOR PRODUCT (PAGINATION + filter & sorting marketplace) ======================================
+  // Semua filter & sorting dijalankan di database (bukan di client) supaya pagination tetap benar.
+  // Sort rating/popular memakai subquery (rata-rata ulasan aktif / jumlah order COMPLETED).
   async findAll(query: FindAllVendorProductDto) {
 
-    const { filter, vendorId, status, pageNumber = 1, pageSize = 10 } = query;
+    const {
+      pageNumber = 1,
+      pageSize = 10,
+      sortBy = VendorProductSortBy.NEWEST,
+    } = query;
 
-    const extraWhere = {
-      ...(vendorId ? { vendor: { id: vendorId } } : {}),
-      ...(status ? { status } : {}),
-    };
+    const qb = this.vendorProductRepository
+      .createQueryBuilder('product')
+      .leftJoinAndSelect('product.vendor', 'vendor');
 
-    const [data, total] = await this.vendorProductRepository.findAndCount({
-      where: filter
-        ? [
-            { ...extraWhere, name: ILike(`%${filter}%`) },
-            { ...extraWhere, category: ILike(`%${filter}%`) },
-          ]
-        : extraWhere,
-      relations: {
-        vendor: true,
-      },
-      order: {
-        id: 'DESC',
-      },
-      skip: (pageNumber - 1) * pageSize,
-      take: pageSize,
-    });
+    this.applyFilters(qb, query);
+
+    switch (sortBy) {
+      case VendorProductSortBy.PRICE_ASC:
+        qb.orderBy('product.price', 'ASC').addOrderBy('product.id', 'DESC');
+        break;
+      case VendorProductSortBy.PRICE_DESC:
+        qb.orderBy('product.price', 'DESC').addOrderBy('product.id', 'DESC');
+        break;
+      case VendorProductSortBy.RATING:
+        qb.addSelect(AVERAGE_RATING_SUBQUERY, 'sort_rating')
+          .orderBy('sort_rating', 'DESC')
+          .addOrderBy('product.id', 'DESC');
+        break;
+      case VendorProductSortBy.POPULAR:
+        qb.addSelect(SOLD_COUNT_SUBQUERY, 'sort_sold')
+          .orderBy('sort_sold', 'DESC')
+          .addOrderBy('product.id', 'DESC');
+        break;
+      default:
+        qb.orderBy('product.id', 'DESC');
+    }
+
+    // Relasi vendor many-to-one (tidak menggandakan baris), jadi offset/limit aman dipakai dan
+    // tetap kompatibel dengan ORDER BY alias subquery di atas.
+    qb.offset((pageNumber - 1) * pageSize).limit(pageSize);
+
+    const [data, total] = await qb.getManyAndCount();
 
     const aggregatedData = await Promise.all(
       data.map((product) => this.aggregateProduct(product)),
@@ -84,6 +144,147 @@ export class VendorProductsService {
   }
   //========================================================================================
 
+  //=========================== GET OPSI FILTER MARKETPLACE ======================================
+  // Sumber dropdown lokasi & batas slider harga/kapasitas — dihitung dari produk yang tampil di marketplace.
+  async getFilterOptions() {
+    const qb = this.vendorProductRepository
+      .createQueryBuilder('product')
+      .leftJoin('product.vendor', 'vendor');
+    this.applyMarketplaceScope(qb);
+
+    const [range, areas] = await Promise.all([
+      qb
+        .clone()
+        .select('MIN(product.price)', 'minPrice')
+        .addSelect('MAX(product.price)', 'maxPrice')
+        .addSelect('MAX(product.guestCapacity)', 'maxCapacity')
+        .getRawOne<{ minPrice: string | null; maxPrice: string | null; maxCapacity: string | null }>(),
+      qb
+        .clone()
+        .select('DISTINCT TRIM(product.serviceArea)', 'area')
+        .andWhere("COALESCE(TRIM(product.serviceArea), '') <> ''")
+        .getRawMany<{ area: string }>(),
+    ]);
+
+    const locations = [...new Set(areas.map((row) => row.area))].sort((a, b) =>
+      a.localeCompare(b),
+    );
+
+    return {
+      locations,
+      priceRange: {
+        min: range?.minPrice !== null && range?.minPrice !== undefined ? Number(range.minPrice) : 0,
+        max: range?.maxPrice !== null && range?.maxPrice !== undefined ? Number(range.maxPrice) : 0,
+      },
+      maxCapacity:
+        range?.maxCapacity !== null && range?.maxCapacity !== undefined
+          ? Number(range.maxCapacity)
+          : 0,
+      sortOptions: Object.values(VendorProductSortBy),
+    };
+  }
+  //========================================================================================
+
+  //=========================== CEK KETERSEDIAAN PRODUK DI TANGGAL ACARA ======================================
+  async checkAvailability(id: string, eventDate: string): Promise<AvailabilityResult> {
+    const product = await this.getProductOrThrow(id);
+    const capacity = product.maxOrdersPerDay ?? 1;
+
+    const base = { vendorProductId: product.id, eventDate, capacity };
+
+    if (!this.isProductOrderable(product)) {
+      return {
+        ...base,
+        available: false,
+        bookedCount: 0,
+        remaining: 0,
+        reason: 'PRODUCT_UNAVAILABLE',
+        message: 'Produk ini sedang tidak tersedia untuk dipesan',
+      };
+    }
+
+    if (eventDate < todayDateString()) {
+      return {
+        ...base,
+        available: false,
+        bookedCount: 0,
+        remaining: 0,
+        reason: 'PAST_DATE',
+        message: 'Tanggal acara sudah lewat',
+      };
+    }
+
+    const bookedCount = await this.countBookedOrders(product.id, eventDate);
+    const remaining = Math.max(capacity - bookedCount, 0);
+    const available = remaining > 0;
+
+    return {
+      ...base,
+      available,
+      bookedCount,
+      remaining,
+      reason: available ? null : 'DATE_FULL',
+      message: available ? 'Vendor tersedia' : 'Tanggal sudah penuh',
+    };
+  }
+
+  // Jumlah order yang menahan slot produk ini di tanggal tsb. Dipakai juga oleh OrdersService.create
+  // di dalam transaksinya sendiri (lewat `manager`) setelah baris produk dikunci.
+  async countBookedOrders(
+    vendorProductId: string,
+    eventDate: string,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const repo = manager ? manager.getRepository(Order) : this.orderRepository;
+    const holdSince = new Date(Date.now() - PENDING_PAYMENT_HOLD_HOURS * 60 * 60 * 1000);
+
+    return await repo
+      .createQueryBuilder('o')
+      .innerJoin('o.vendorProduct', 'vp')
+      .where('vp.id = :vendorProductId', { vendorProductId })
+      .andWhere('o.eventDate = :eventDate', { eventDate })
+      .andWhere('o.active = true')
+      .andWhere(
+        new Brackets((locked) => {
+          locked
+            .where('o.status IN (:...lockingStatuses)', {
+              lockingStatuses: DATE_LOCKING_ORDER_STATUSES,
+            })
+            .orWhere(
+              new Brackets((pending) => {
+                pending
+                  .where('o.status = :pendingStatus', {
+                    pendingStatus: OrderStatus.PENDING_PAYMENT,
+                  })
+                  .andWhere(
+                    new Brackets((fresh) => {
+                      fresh
+                        .where('o.createdAt >= :holdSince', { holdSince })
+                        .orWhere(
+                          'EXISTS (SELECT 1 FROM public.order_payments op WHERE op.order_id = o.id AND op.status = :waitingVerification)',
+                          { waitingVerification: OrderPaymentStatus.WAITING_VERIFICATION },
+                        );
+                    }),
+                  );
+              }),
+            );
+        }),
+      )
+      .getCount();
+  }
+
+  // Produk bisa dipesan bila produk ACTIVE & active, dan vendornya aktif & VERIFIED.
+  isProductOrderable(product: VendorProduct): boolean {
+    return (
+      product.active &&
+      product.status === (VendorProductStatus.ACTIVE as string) &&
+      !!product.vendor &&
+      product.vendor.active &&
+      product.vendor.status === Number(Status.VERIFIED)
+    );
+  }
+  //========================================================================================
+
   //=========================== GET VENDOR PRODUCT BY ID (+ image attachment ids) ======================================
   async findOne(id: string) {
     const product = await this.getProductOrThrow(id);
@@ -92,10 +293,11 @@ export class VendorProductsService {
   //========================================================================================
 
   //=========================== CREATE VENDOR PRODUCT (+ upload gambar) ======================================
+  // Vendor hanya boleh membuat produk untuk vendor profile miliknya sendiri (admin bebas).
   async create(
     dto: CreateVendorProductDto,
     files: VendorProductFiles,
-    actorUserId: string | null,
+    requestUserId: number | null,
   ) {
     const vendor = await this.vendorProfileRepository.findOne({
       where: { id: dto.vendorId },
@@ -103,6 +305,9 @@ export class VendorProductsService {
     if (!vendor) {
       throw new NotFoundException('Vendor profile not found');
     }
+    await this.assertCanManage(vendor.id, requestUserId);
+
+    const actorUserId = requestUserId !== null ? String(requestUserId) : null;
 
     const product = this.vendorProductRepository.create({
       vendor,
@@ -113,6 +318,7 @@ export class VendorProductsService {
       minimumDp: dto.minimumDp,
       duration: dto.duration,
       guestCapacity: dto.guestCapacity,
+      maxOrdersPerDay: dto.maxOrdersPerDay ?? 1,
       serviceArea: dto.serviceArea,
       terms: dto.terms,
       status: dto.status,
@@ -134,9 +340,12 @@ export class VendorProductsService {
     id: string,
     dto: UpdateVendorProductDto,
     files: VendorProductFiles,
-    actorUserId: string | null,
+    requestUserId: number | null,
   ) {
     const product = await this.getProductOrThrow(id);
+    await this.assertCanManage(product.vendor.id, requestUserId);
+
+    const actorUserId = requestUserId !== null ? String(requestUserId) : null;
 
     const fields = {
       category: dto.category,
@@ -146,6 +355,7 @@ export class VendorProductsService {
       minimumDp: dto.minimumDp,
       duration: dto.duration,
       guestCapacity: dto.guestCapacity,
+      maxOrdersPerDay: dto.maxOrdersPerDay,
       serviceArea: dto.serviceArea,
       terms: dto.terms,
       status: dto.status,
@@ -173,8 +383,9 @@ export class VendorProductsService {
   // Produk yang sudah punya riwayat pemesanan tidak boleh dihapus — harga/data produk di order
   // sudah di-snapshot, tapi baris vendor_products-nya sendiri harus tetap ada (juga dijaga oleh
   // FK orders.vendor_product_id di database, tapi dicek lebih dulu di sini supaya errornya jelas).
-  async remove(id: string): Promise<void> {
+  async remove(id: string, requestUserId: number | null): Promise<void> {
     const product = await this.getProductOrThrow(id);
+    await this.assertCanManage(product.vendor.id, requestUserId);
 
     const orderCount = await this.orderRepository.count({
       where: { vendorProduct: { id } },
@@ -186,6 +397,105 @@ export class VendorProductsService {
     }
 
     await this.vendorProductRepository.remove(product);
+  }
+  //========================================================================================
+
+  //============================ HELPER: FILTER QUERY LIST PRODUK ==============================
+  private applyFilters(
+    qb: SelectQueryBuilder<VendorProduct>,
+    query: FindAllVendorProductDto,
+  ): void {
+    const {
+      filter,
+      vendorId,
+      status,
+      category,
+      location,
+      minPrice,
+      maxPrice,
+      minCapacity,
+      marketplace,
+    } = query;
+
+    if (marketplace) {
+      this.applyMarketplaceScope(qb);
+    }
+
+    if (filter?.trim()) {
+      qb.andWhere(
+        new Brackets((keyword) => {
+          keyword
+            .where('product.name ILIKE :keyword')
+            .orWhere('product.category ILIKE :keyword')
+            .orWhere('product.description ILIKE :keyword')
+            .orWhere('vendor.businessName ILIKE :keyword');
+        }),
+        { keyword: `%${filter.trim()}%` },
+      );
+    }
+
+    if (vendorId) {
+      qb.andWhere('vendor.id = :vendorId', { vendorId });
+    }
+
+    if (status) {
+      qb.andWhere('product.status = :status', { status });
+    }
+
+    const categories = (category ?? '')
+      .split(',')
+      .map(normalizeCategory)
+      .filter(Boolean);
+    if (categories.length) {
+      qb.andWhere(
+        "REGEXP_REPLACE(LOWER(TRIM(product.category)), '[_-]+', ' ', 'g') IN (:...categories)",
+        { categories },
+      );
+    }
+
+    if (location?.trim()) {
+      qb.andWhere(
+        new Brackets((loc) => {
+          loc
+            .where('product.serviceArea ILIKE :location')
+            .orWhere('vendor.city ILIKE :location')
+            .orWhere('vendor.province ILIKE :location')
+            .orWhere('vendor.serviceArea ILIKE :location');
+        }),
+        { location: `%${location.trim()}%` },
+      );
+    }
+
+    if (minPrice !== undefined) {
+      qb.andWhere('product.price >= :minPrice', { minPrice });
+    }
+    if (maxPrice !== undefined) {
+      qb.andWhere('product.price <= :maxPrice', { maxPrice });
+    }
+    if (minCapacity !== undefined) {
+      qb.andWhere('product.guestCapacity >= :minCapacity', { minCapacity });
+    }
+  }
+
+  private applyMarketplaceScope(qb: SelectQueryBuilder<VendorProduct>): void {
+    qb.andWhere('product.status = :marketplaceStatus', {
+      marketplaceStatus: VendorProductStatus.ACTIVE,
+    })
+      .andWhere('product.active = true')
+      .andWhere('vendor.active = true')
+      .andWhere('vendor.status = :verifiedStatus', { verifiedStatus: Status.VERIFIED });
+  }
+  //========================================================================================
+
+  //============================ HELPER: PASTIKAN CALLER PEMILIK PRODUK (atau admin) ==============================
+  private async assertCanManage(vendorProfileId: number, requestUserId: number | null): Promise<void> {
+    const caller = await this.callerContextService.resolve(requestUserId);
+    if (!caller.isAdmin && caller.vendorProfileId !== vendorProfileId) {
+      throw appForbidden(
+        'Anda hanya dapat mengelola produk milik toko Anda sendiri',
+        AppErrorCode.FORBIDDEN_RESOURCE,
+      );
+    }
   }
   //========================================================================================
 

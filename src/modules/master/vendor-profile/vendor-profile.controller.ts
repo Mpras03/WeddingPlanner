@@ -37,6 +37,7 @@ import {
   ApiSubmitVendorProfile,
   ApiVerifyVendorProfile,
   ApiRejectVendorProfile,
+  ApiGetVendorStore,
 } from './decorators/vendor-profile-swagger.decorator';
 
 // Nama field file "verificationDocumentFiles" sengaja dibedakan dari field JSON metadata
@@ -61,8 +62,19 @@ export class VendorProfileController {
   @ApiGetAllVendorProfile()
   findAll(
     @Query() query: FindAllVendorProfileDto,
+    @Req() request: Request,
   ) {
-    return this.vendorProfileService.findAll(query);
+    const user = request.user as any;
+    return this.vendorProfileService.findAll(query, user?.userId ?? null);
+  }
+
+  @Get(':id/store')
+  @ResponseMessage("Success Get Vendor Store")
+  @ApiGetVendorStore()
+  getStore(
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.vendorProfileService.getStore(id);
   }
 
   @Get(':id')
@@ -70,8 +82,10 @@ export class VendorProfileController {
   @ApiGetVendorProfileById()
   findOne(
     @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
   ) {
-    return this.vendorProfileService.findOne(id);
+    const user = request.user as any;
+    return this.vendorProfileService.findOne(id, user?.userId ?? null);
   }
 
   @Get('user/:userId')
@@ -79,8 +93,10 @@ export class VendorProfileController {
   @ApiGetVendorProfileByUserId()
   findByUserId(
     @Param('userId', ParseIntPipe) userId: number,
+    @Req() request: Request,
   ) {
-    return this.vendorProfileService.findByUserId(userId);
+    const user = request.user as any;
+    return this.vendorProfileService.findByUserId(userId, user?.userId ?? null);
   }
 
   @Post()
@@ -88,8 +104,10 @@ export class VendorProfileController {
   @ApiCreateVendorProfile()
   create(
     @Body() dto: CreateVendorProfileDto,
+    @Req() request: Request,
   ) {
-    return this.vendorProfileService.create(dto);
+    const user = request.user as any;
+    return this.vendorProfileService.create(dto, user?.userId ?? null);
   }
 
   @Post('save-draft')
@@ -141,8 +159,10 @@ export class VendorProfileController {
   @ApiDeleteVendorProfile()
   remove(
     @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
   ) {
-    return this.vendorProfileService.remove(id);
+    const user = request.user as any;
+    return this.vendorProfileService.remove(id, user?.userId ?? null);
   }
 
   @Put(':id/verify')

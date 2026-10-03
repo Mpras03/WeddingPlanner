@@ -71,6 +71,18 @@ export class UpdateVendorProductDto {
   @Min(1)
   guestCapacity?: number;
 
+  @ApiPropertyOptional({
+    description:
+      'Kapasitas pesanan per tanggal acara untuk produk ini (default 1). Tanggal dianggap penuh bila jumlah order aktif di tanggal tsb sudah mencapai angka ini.',
+    example: 1,
+    default: 1,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  maxOrdersPerDay?: number;
+
   @ApiPropertyOptional({ example: 'Jabodetabek' })
   @IsOptional()
   @IsString()

@@ -1,0 +1,357 @@
+import { Test } from '@nestjs/testing';
+import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
+import { OrdersService } from './orders.service';
+import { Order } from './entities/order.entity';
+import { OrderPaymentType, OrderStatus } from './order-status.enum';
+import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
+import { VendorProfile } from '../../master/vendor-profile/entities/vendor-profile.entity';
+import { VendorProduct } from '../../master/vendor-products/entities/vendor-product.entity';
+import { BankAccount } from '../../master/bank-accounts/entities/bank-account.entity';
+import { VendorProductsService } from '../../master/vendor-products/vendor-products.service';
+import { OrderPaymentsService } from '../order-payments/order-payments.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
+import { AppException } from '../../../common/errors/app-error';
+
+const CUSTOMER = {
+  userId: 4,
+  isAdmin: false,
+  customerProfileId: 2,
+  vendorProfileId: null,
+};
+const VENDOR = {
+  userId: 3,
+  isAdmin: false,
+  customerProfileId: null,
+  vendorProfileId: 1,
+};
+const OTHER_VENDOR = {
+  userId: 9,
+  isAdmin: false,
+  customerProfileId: null,
+  vendorProfileId: 77,
+};
+const ADMIN = {
+  userId: 1,
+  isAdmin: true,
+  customerProfileId: null,
+  vendorProfileId: null,
+};
+
+function makeOrder(overrides: Partial<Order> = {}): Order {
+  return {
+    id: '50',
+    orderNumber: 'PYW-261003-AAAA',
+    status: OrderStatus.WAITING_VENDOR_CONFIRMATION,
+    totalAmount: 1000,
+    rejectReason: null,
+    customer: { id: 2, user: { id: 4 } },
+    vendor: { id: 1, businessName: 'Kencana', user: { id: 3 } },
+    vendorProduct: { id: '10' },
+    ...overrides,
+  } as unknown as Order;
+}
+
+const futureDate = '2999-06-20';
+
+describe('OrdersService', () => {
+  let service: OrdersService;
+
+  const orderRepository = {
+    findOne: jest.fn(),
+    findAndCount: jest.fn(),
+    update: jest.fn(),
+  };
+  const customerProfileRepository = { findOne: jest.fn() };
+  const vendorProfileRepository = { findOne: jest.fn() };
+  const vendorProductRepository = { findOne: jest.fn() };
+  const bankAccountRepository = { findOne: jest.fn() };
+  const txOrderRepository = {
+    count: jest.fn(),
+    create: jest.fn(),
+    save: jest.fn(),
+    findOne: jest.fn(),
+  };
+  const manager = {
+    getRepository: jest.fn(() => txOrderRepository),
+    findOne: jest.fn(),
+    find: jest.fn(),
+  };
+  const dataSource = {
+    transaction: jest.fn((cb: (m: typeof manager) => unknown) => cb(manager)),
+  };
+  const orderPaymentsService = {
+    createForOrder: jest.fn(),
+    findAllByOrder: jest.fn(),
+  };
+  const notificationsService = { notify: jest.fn() };
+  const vendorProductsService = {
+    isProductOrderable: jest.fn(),
+    countBookedOrders: jest.fn(),
+  };
+  const callerContextService = { resolve: jest.fn(), assertAdmin: jest.fn() };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    dataSource.transaction.mockImplementation(
+      (cb: (m: typeof manager) => unknown) => cb(manager),
+    );
+    manager.getRepository.mockReturnValue(txOrderRepository);
+    orderPaymentsService.findAllByOrder.mockResolvedValue([]);
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        OrdersService,
+        { provide: getRepositoryToken(Order), useValue: orderRepository },
+        {
+          provide: getRepositoryToken(CustomerProfile),
+          useValue: customerProfileRepository,
+        },
+        {
+          provide: getRepositoryToken(VendorProfile),
+          useValue: vendorProfileRepository,
+        },
+        {
+          provide: getRepositoryToken(VendorProduct),
+          useValue: vendorProductRepository,
+        },
+        {
+          provide: getRepositoryToken(BankAccount),
+          useValue: bankAccountRepository,
+        },
+        { provide: getDataSourceToken(), useValue: dataSource },
+        { provide: OrderPaymentsService, useValue: orderPaymentsService },
+        { provide: NotificationsService, useValue: notificationsService },
+        { provide: VendorProductsService, useValue: vendorProductsService },
+        { provide: CallerContextService, useValue: callerContextService },
+      ],
+    }).compile();
+    service = moduleRef.get(OrdersService);
+  });
+
+  describe('create (checkout)', () => {
+    const dto = {
+      vendorProductId: 10,
+      eventDate: futureDate,
+      eventLocation: 'Jakarta',
+      paymentType: OrderPaymentType.DP,
+    };
+
+    beforeEach(() => {
+      customerProfileRepository.findOne.mockResolvedValue({ id: 2 });
+      vendorProductRepository.findOne.mockResolvedValue({
+        id: '10',
+        name: 'Paket A',
+        price: 5000,
+        minimumDp: 1000,
+        vendor: { id: 1, user: { id: 3 } },
+      });
+      vendorProductsService.isProductOrderable.mockReturnValue(true);
+      bankAccountRepository.findOne.mockResolvedValue({
+        id: '5',
+        bankName: 'BCA',
+        accountNumber: '123',
+        accountHolderName: 'Kencana',
+      });
+      manager.findOne.mockResolvedValue({ id: '10', maxOrdersPerDay: 1 });
+      txOrderRepository.count.mockResolvedValue(0);
+      txOrderRepository.findOne.mockResolvedValue(null);
+      txOrderRepository.create.mockImplementation((value: unknown) => value);
+      txOrderRepository.save.mockImplementation((value: object) => ({
+        ...value,
+        id: '60',
+      }));
+      vendorProductsService.countBookedOrders.mockResolvedValue(0);
+    });
+
+    it('tanggal penuh → 409 DATE_FULL dan order tidak dibuat', async () => {
+      vendorProductsService.countBookedOrders.mockResolvedValue(1);
+
+      await expect(service.create(dto, 4)).rejects.toMatchObject({
+        response: { statusCode: 409, code: 'DATE_FULL' },
+      });
+      expect(txOrderRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('baris produk dikunci (pessimistic_write) sebelum menghitung kapasitas', async () => {
+      vendorProductsService.countBookedOrders.mockResolvedValue(1);
+      await expect(service.create(dto, 4)).rejects.toBeInstanceOf(AppException);
+      expect(manager.findOne).toHaveBeenCalledWith(
+        VendorProduct,
+        expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
+      );
+      expect(vendorProductsService.countBookedOrders).toHaveBeenCalledWith(
+        '10',
+        futureDate,
+        manager,
+      );
+    });
+
+    it('order aktif ganda untuk produk & tanggal sama → 409 DUPLICATE_ORDER', async () => {
+      txOrderRepository.count.mockResolvedValue(1);
+      await expect(service.create(dto, 4)).rejects.toMatchObject({
+        response: { statusCode: 409, code: 'DUPLICATE_ORDER' },
+      });
+    });
+
+    it('tanggal lampau → 400 PAST_DATE', async () => {
+      await expect(
+        service.create({ ...dto, eventDate: '2000-01-01' }, 4),
+      ).rejects.toMatchObject({
+        response: { statusCode: 400, code: 'PAST_DATE' },
+      });
+    });
+
+    it('produk tidak bisa dipesan → 400 PRODUCT_UNAVAILABLE', async () => {
+      vendorProductsService.isProductOrderable.mockReturnValue(false);
+      await expect(service.create(dto, 4)).rejects.toMatchObject({
+        response: { statusCode: 400, code: 'PRODUCT_UNAVAILABLE' },
+      });
+    });
+
+    it('sukses: harga & nominal DP diambil dari produk, bukan body', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ id: '60', status: OrderStatus.PENDING_PAYMENT }),
+      );
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+
+      await service.create(dto, 4);
+
+      expect(txOrderRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          totalAmount: 5000,
+          productPrice: 5000,
+          status: OrderStatus.PENDING_PAYMENT,
+        }),
+      );
+      expect(orderPaymentsService.createForOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 1000, installment: 'DP' }),
+        manager,
+      );
+    });
+  });
+
+  describe('transisi status & ownership', () => {
+    it('vendor pemilik konfirmasi → update atomik WHERE status lama', async () => {
+      orderRepository.findOne.mockResolvedValue(makeOrder());
+      callerContextService.resolve.mockResolvedValue(VENDOR);
+      orderRepository.update.mockResolvedValue({ affected: 1 });
+
+      await service.confirm('50', 3);
+
+      expect(orderRepository.update).toHaveBeenCalledWith(
+        { id: '50', status: OrderStatus.WAITING_VENDOR_CONFIRMATION },
+        expect.objectContaining({ status: OrderStatus.CONFIRMED }),
+      );
+      expect(notificationsService.notify).toHaveBeenCalledWith(
+        expect.objectContaining({ actionUrl: '/customer/orders/50' }),
+      );
+    });
+
+    it('diproses request lain (affected = 0) → 409 ORDER_ALREADY_PROCESSED', async () => {
+      orderRepository.findOne.mockResolvedValue(makeOrder());
+      callerContextService.resolve.mockResolvedValue(VENDOR);
+      orderRepository.update.mockResolvedValue({ affected: 0 });
+
+      await expect(service.confirm('50', 3)).rejects.toMatchObject({
+        response: { statusCode: 409, code: 'ORDER_ALREADY_PROCESSED' },
+      });
+      expect(notificationsService.notify).not.toHaveBeenCalled();
+    });
+
+    it('klik konfirmasi kedua kali (status sudah CONFIRMED) → 409', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.CONFIRMED }),
+      );
+      callerContextService.resolve.mockResolvedValue(VENDOR);
+
+      await expect(service.confirm('50', 3)).rejects.toMatchObject({
+        response: { statusCode: 409, code: 'ORDER_ALREADY_PROCESSED' },
+      });
+    });
+
+    it('transisi tidak valid → 400 INVALID_STATUS_TRANSITION', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.COMPLETED }),
+      );
+      callerContextService.resolve.mockResolvedValue(VENDOR);
+
+      await expect(service.start('50', 3)).rejects.toMatchObject({
+        response: { statusCode: 400, code: 'INVALID_STATUS_TRANSITION' },
+      });
+    });
+
+    it('vendor lain tidak boleh konfirmasi → 403', async () => {
+      orderRepository.findOne.mockResolvedValue(makeOrder());
+      callerContextService.resolve.mockResolvedValue(OTHER_VENDOR);
+
+      await expect(service.confirm('50', 9)).rejects.toMatchObject({
+        response: { statusCode: 403, code: 'FORBIDDEN_RESOURCE' },
+      });
+      expect(orderRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('user lain tidak boleh melihat detail order → 403; admin boleh', async () => {
+      orderRepository.findOne.mockResolvedValue(makeOrder());
+
+      callerContextService.resolve.mockResolvedValue(OTHER_VENDOR);
+      await expect(service.findOne('50', 9)).rejects.toMatchObject({
+        response: { statusCode: 403 },
+      });
+
+      callerContextService.resolve.mockResolvedValue(ADMIN);
+      orderPaymentsService.findAllByOrder.mockResolvedValue([
+        { status: 'PAID', amount: 400 },
+      ]);
+      await expect(service.findOne('50', 1)).resolves.toMatchObject({
+        paidAmount: 400,
+        outstandingAmount: 600,
+      });
+    });
+
+    it('resolve-dispute hanya admin', async () => {
+      callerContextService.assertAdmin.mockRejectedValue(
+        new Error('ADMIN_ONLY'),
+      );
+      await expect(
+        service.resolveDispute('50', { status: OrderStatus.COMPLETED }, 4),
+      ).rejects.toThrow('ADMIN_ONLY');
+      expect(orderRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('customer biasa tidak bisa memaksa filter customerId milik orang lain → 403', async () => {
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+      await expect(
+        service.findAll({ customerId: 999 }, 4),
+      ).rejects.toMatchObject({
+        response: { statusCode: 403 },
+      });
+    });
+  });
+
+  describe('createRemainingPayment', () => {
+    it('tagihan pelunasan kedua (klik ganda) → 409 PAYMENT_ALREADY_PROCESSED', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.CONFIRMED }),
+      );
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+      vendorProfileRepository.findOne.mockResolvedValue({
+        id: 1,
+        user: { id: 3 },
+      });
+      bankAccountRepository.findOne.mockResolvedValue({ id: '5' });
+      manager.findOne.mockResolvedValue({ id: '50' });
+      manager.find.mockResolvedValue([
+        { installment: 'DP', status: 'PAID', amount: 400 },
+        { installment: 'REMAINING', status: 'WAITING_PAYMENT', amount: 600 },
+      ]);
+
+      await expect(
+        service.createRemainingPayment('50', 4),
+      ).rejects.toMatchObject({
+        response: { statusCode: 409, code: 'PAYMENT_ALREADY_PROCESSED' },
+      });
+      expect(orderPaymentsService.createForOrder).not.toHaveBeenCalled();
+    });
+  });
+});

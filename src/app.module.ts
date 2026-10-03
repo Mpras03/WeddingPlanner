@@ -21,6 +21,8 @@ import { VendorProductReviewsModule } from './modules/public/vendor-product-revi
 import { WeddingPlansModule } from './modules/master/wedding-plans/wedding-plans.module';
 import { WeddingTasksModule } from './modules/master/wedding-tasks/wedding-tasks.module';
 import { NotificationsModule } from './modules/public/notifications/notifications.module';
+import { OrderMessagesModule } from './modules/public/order-messages/order-messages.module';
+import { DashboardModule } from './modules/public/dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -79,6 +81,8 @@ import { NotificationsModule } from './modules/public/notifications/notification
     WeddingTasksModule,
 
     NotificationsModule,
+    OrderMessagesModule,
+    DashboardModule,
   ],
   controllers: [],
   providers: [],

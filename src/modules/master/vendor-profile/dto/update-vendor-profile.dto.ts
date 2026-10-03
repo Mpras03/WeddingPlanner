@@ -15,6 +15,7 @@ import {
   VendorBankAccountItemDto,
   VendorContactItemDto,
   VendorVerificationDocumentItemDto,
+  parseJsonAs,
 } from './save-vendor-profile.dto';
 
 // Body dikirim sebagai multipart/form-data (karena ada file upload), jadi field
@@ -119,11 +120,11 @@ export class UpdateVendorProfileDto {
 
   @ApiPropertyOptional({
     description:
-      'Daftar kontak bisnis (dikirim sebagai JSON string di form-data). Mengganti seluruh kontak yang ada — kalau field ini tidak dikirim, kontak yang ada akan dikosongkan (sama seperti save-draft/submit).',
+      'Daftar kontak bisnis (dikirim sebagai JSON string di form-data). Mengganti seluruh kontak yang ada. Kalau field ini TIDAK dikirim, kontak yang tersimpan tidak diubah (aman untuk update portofolio saja); kirim [] untuk menghapus semua kontak.',
     type: [VendorContactItemDto],
   })
   @IsOptional()
-  @Transform(parseIfJsonString)
+  @Transform(parseJsonAs(VendorContactItemDto))
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => VendorContactItemDto)
@@ -135,7 +136,7 @@ export class UpdateVendorProfileDto {
     type: VendorBankAccountItemDto,
   })
   @IsOptional()
-  @Transform(parseIfJsonString)
+  @Transform(parseJsonAs(VendorBankAccountItemDto))
   @ValidateNested()
   @Type(() => VendorBankAccountItemDto)
   bankAccount?: VendorBankAccountItemDto;
@@ -146,7 +147,7 @@ export class UpdateVendorProfileDto {
     type: [VendorVerificationDocumentItemDto],
   })
   @IsOptional()
-  @Transform(parseIfJsonString)
+  @Transform(parseJsonAs(VendorVerificationDocumentItemDto))
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => VendorVerificationDocumentItemDto)
@@ -168,4 +169,19 @@ export class UpdateVendorProfileDto {
   @Transform(parseIfJsonString)
   @IsBoolean()
   removePortfolioImages?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Mode ganti sebagian portofolio (JSON array id attachment, mis. ["12","15"]). Kalau dikirim: foto portofolio lama yang id-nya TIDAK ada di daftar ini dihapus, foto yang ada di daftar dipertahankan, dan portfolioImages baru DITAMBAHKAN (bukan mengganti semua). Kalau tidak dikirim, perilaku lama berlaku (upload baru mengganti semua).',
+    type: [String],
+    example: ['12', '15'],
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    const parsed = parseIfJsonString({ value });
+    return Array.isArray(parsed) ? parsed.map((item) => String(item)) : parsed;
+  })
+  @IsArray()
+  @IsString({ each: true })
+  keepPortfolioAttachmentIds?: string[];
 }

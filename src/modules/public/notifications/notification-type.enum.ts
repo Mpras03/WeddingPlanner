@@ -22,4 +22,7 @@ export enum NotificationType {
 
   // Admin
   VENDOR_VERIFICATION_SUBMITTED = 'VENDOR_VERIFICATION_SUBMITTED',
+
+  // Customer & vendor (percakapan pesanan)
+  ORDER_MESSAGE = 'ORDER_MESSAGE',
 }

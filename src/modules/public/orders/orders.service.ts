@@ -1,19 +1,19 @@
 import {
   BadRequestException,
-  ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, ILike, Repository } from 'typeorm';
+import { DataSource, ILike, In, Repository } from 'typeorm';
 import { Order } from './entities/order.entity';
 import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
 import { VendorProfile } from '../../master/vendor-profile/entities/vendor-profile.entity';
 import { VendorProduct } from '../../master/vendor-products/entities/vendor-product.entity';
-import { VendorProductStatus } from '../../master/vendor-products/vendor-product-status.enum';
 import { BankAccount } from '../../master/bank-accounts/entities/bank-account.entity';
-import { Status } from '../../../common/enums/status.enum';
+import {
+  todayDateString,
+  VendorProductsService,
+} from '../../master/vendor-products/vendor-products.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { FindAllOrderDto } from './dto/find-all-order.dto';
 import { RejectOrderDto } from './dto/reject-order.dto';
@@ -21,22 +21,30 @@ import { CancelOrderDto } from './dto/cancel-order.dto';
 import { DisputeOrderDto } from './dto/dispute-order.dto';
 import { ResolveDisputeOrderDto } from './dto/resolve-dispute-order.dto';
 import {
+  ACTIVE_ORDER_STATUSES,
   ORDER_STATUS_TRANSITIONS,
   OrderPaymentType,
   OrderStatus,
 } from './order-status.enum';
 import { OrderPaymentsService } from '../order-payments/order-payments.service';
+import { OrderPayment } from '../order-payments/entities/order-payment.entity';
 import {
   OrderPaymentInstallment,
   OrderPaymentStatus,
 } from '../order-payments/order-payment.enum';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-type.enum';
-
-interface CallerScope {
-  customerProfileId: number | null;
-  vendorProfileId: number | null;
-}
+import { NotificationActionUrl } from '../notifications/notification-action-url';
+import {
+  CallerContext,
+  CallerContextService,
+} from '../../../common/auth/caller-context.service';
+import {
+  AppErrorCode,
+  appBadRequest,
+  appConflict,
+  appForbidden,
+} from '../../../common/errors/app-error';
 
 @Injectable()
 export class OrdersService {
@@ -62,34 +70,38 @@ export class OrdersService {
 
     private readonly orderPaymentsService: OrderPaymentsService,
     private readonly notificationsService: NotificationsService,
+    private readonly vendorProductsService: VendorProductsService,
+    private readonly callerContextService: CallerContextService,
   ) {}
 
   //=========================== GET ALL ORDER (PAGINATION, discope ke order milik caller) ======================================
   // Customer cuma bisa lihat order miliknya sendiri, vendor cuma bisa lihat order untuk produknya
-  // sendiri. customerId/vendorId di query cuma valid kalau sama dengan profile milik caller —
-  // kalau tidak dikirim sama sekali, otomatis discope ke profile milik caller (customer atau vendor).
+  // sendiri, admin bisa melihat semua. customerId/vendorId di query (non-admin) cuma valid kalau
+  // sama dengan profile milik caller — kalau tidak dikirim, otomatis discope ke profile caller.
   async findAll(query: FindAllOrderDto, requestUserId: number | null) {
 
     const { filter, customerId, vendorId, status, pageNumber = 1, pageSize = 10 } = query;
-    const scope = await this.resolveCallerScope(requestUserId);
+    const caller = await this.callerContextService.resolve(requestUserId);
 
     let effectiveCustomerId = customerId;
     let effectiveVendorId = vendorId;
 
-    if (customerId !== undefined && customerId !== scope.customerProfileId) {
-      throw new ForbiddenException('Anda hanya dapat melihat order milik sendiri');
-    }
-    if (vendorId !== undefined && vendorId !== scope.vendorProfileId) {
-      throw new ForbiddenException('Anda hanya dapat melihat order untuk vendor profile sendiri');
-    }
+    if (!caller.isAdmin) {
+      if (customerId !== undefined && customerId !== caller.customerProfileId) {
+        throw appForbidden('Anda hanya dapat melihat order milik sendiri');
+      }
+      if (vendorId !== undefined && vendorId !== caller.vendorProfileId) {
+        throw appForbidden('Anda hanya dapat melihat order untuk vendor profile sendiri');
+      }
 
-    if (customerId === undefined && vendorId === undefined) {
-      if (scope.customerProfileId !== null) {
-        effectiveCustomerId = scope.customerProfileId;
-      } else if (scope.vendorProfileId !== null) {
-        effectiveVendorId = scope.vendorProfileId;
-      } else {
-        return { data: [], total: 0, pageNumber, pageSize };
+      if (customerId === undefined && vendorId === undefined) {
+        if (caller.customerProfileId !== null) {
+          effectiveCustomerId = caller.customerProfileId;
+        } else if (caller.vendorProfileId !== null) {
+          effectiveVendorId = caller.vendorProfileId;
+        } else {
+          return { data: [], total: 0, pageNumber, pageSize };
+        }
       }
     }
 
@@ -121,22 +133,14 @@ export class OrdersService {
   }
   //========================================================================================
 
-  //=========================== GET ORDER BY ID (+ daftar order_payments) ======================================
-  // Cuma customer pemilik order atau vendor penerima order yang boleh mengakses.
+  //=========================== GET ORDER BY ID (+ daftar order_payments & histori bukti) ======================================
+  // Customer pemilik order, vendor penerima order, atau admin.
   async findOne(id: string, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
-    await this.assertOwnership(order, requestUserId);
+    const caller = await this.callerContextService.resolve(requestUserId);
+    this.assertCanView(order, caller);
 
-    const payments = await this.orderPaymentsService.findAll({
-      orderId: Number(order.id),
-      pageNumber: 1,
-      pageSize: 20,
-    });
-
-    return {
-      ...order,
-      payments: payments.data,
-    };
+    return await this.buildOrderDetail(order);
   }
   //========================================================================================
 
@@ -145,6 +149,8 @@ export class OrdersService {
   // membuat order atas nama customer lain. Harga & vendor juga selalu ditentukan dari data
   // vendor_products di server, tidak pernah dipercaya dari request. Vendor penerima order harus
   // aktif & berstatus VERIFIED, dan produknya harus ACTIVE, sebelum order boleh dibuat.
+  // Ketersediaan tanggal dicek ulang DI DALAM transaksi setelah baris produk dikunci
+  // (SELECT ... FOR UPDATE), sehingga dua checkout bersamaan tidak bisa melebihi kapasitas.
   async create(dto: CreateOrderDto, requestUserId: number | null) {
     if (requestUserId === null) {
       throw new NotFoundException('Customer profile not found for this user');
@@ -164,19 +170,15 @@ export class OrdersService {
     if (!vendorProduct) {
       throw new NotFoundException('Vendor product not found');
     }
-    if (
-      !vendorProduct.active ||
-      vendorProduct.status !== (VendorProductStatus.ACTIVE as string)
-    ) {
-      throw new BadRequestException('Produk ini sedang tidak tersedia untuk dipesan');
-    }
-    if (
-      !vendorProduct.vendor.active ||
-      vendorProduct.vendor.status !== Number(Status.VERIFIED)
-    ) {
-      throw new BadRequestException(
-        'Vendor belum aktif/terverifikasi, tidak bisa menerima pesanan saat ini',
+    if (!this.vendorProductsService.isProductOrderable(vendorProduct)) {
+      throw appBadRequest(
+        AppErrorCode.PRODUCT_UNAVAILABLE,
+        'Produk ini sedang tidak tersedia untuk dipesan (produk tidak aktif atau vendor belum terverifikasi)',
       );
+    }
+
+    if (dto.eventDate < todayDateString()) {
+      throw appBadRequest(AppErrorCode.PAST_DATE, 'Tanggal acara sudah lewat');
     }
 
     const bankAccount = await this.getVendorPrimaryBankAccountOrThrow(
@@ -188,6 +190,44 @@ export class OrdersService {
 
     const order = await this.dataSource.transaction(async (manager) => {
       const orderRepo = manager.getRepository(Order);
+
+      // Kunci baris produk: checkout lain untuk produk yang sama menunggu sampai transaksi ini selesai.
+      const lockedProduct = await manager.findOne(VendorProduct, {
+        where: { id: vendorProduct.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!lockedProduct) {
+        throw new NotFoundException('Vendor product not found');
+      }
+
+      const duplicate = await orderRepo.count({
+        where: {
+          customer: { id: customer.id },
+          vendorProduct: { id: vendorProduct.id },
+          eventDate: dto.eventDate,
+          status: In(ACTIVE_ORDER_STATUSES),
+          active: true,
+        },
+      });
+      if (duplicate > 0) {
+        throw appConflict(
+          AppErrorCode.DUPLICATE_ORDER,
+          'Anda sudah memiliki pesanan aktif untuk produk ini di tanggal yang sama',
+        );
+      }
+
+      const capacity = lockedProduct.maxOrdersPerDay ?? 1;
+      const bookedCount = await this.vendorProductsService.countBookedOrders(
+        vendorProduct.id,
+        dto.eventDate,
+        manager,
+      );
+      if (bookedCount >= capacity) {
+        throw appConflict(
+          AppErrorCode.DATE_FULL,
+          'Tanggal sudah penuh, silakan pilih tanggal lain',
+        );
+      }
 
       const newOrder = orderRepo.create({
         orderNumber: await this.generateUniqueOrderNumber(orderRepo),
@@ -239,14 +279,10 @@ export class OrdersService {
   async confirm(id: string, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertVendorOwnership(order, requestUserId);
-    this.assertTransition(order.status, OrderStatus.CONFIRMED);
 
-    order.status = OrderStatus.CONFIRMED;
-    order.confirmedAt = new Date();
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, OrderStatus.CONFIRMED, requestUserId, {
+      confirmedAt: new Date(),
+    });
 
     await this.notificationsService.notify({
       userId: order.customer.user.id,
@@ -255,6 +291,7 @@ export class OrdersService {
       message: `Vendor ${order.vendor.businessName} telah mengonfirmasi pesanan Anda #${order.orderNumber}`,
       referenceTable: 'orders',
       referenceId: order.id,
+      actionUrl: NotificationActionUrl.customerOrder(order.id),
     });
 
     return await this.findOne(order.id, requestUserId);
@@ -265,14 +302,10 @@ export class OrdersService {
   async reject(id: string, dto: RejectOrderDto, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertVendorOwnership(order, requestUserId);
-    this.assertTransition(order.status, OrderStatus.REJECTED_BY_VENDOR);
 
-    order.status = OrderStatus.REJECTED_BY_VENDOR;
-    order.rejectReason = dto.rejectReason;
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, OrderStatus.REJECTED_BY_VENDOR, requestUserId, {
+      rejectReason: dto.rejectReason,
+    });
 
     await this.notificationsService.notify({
       userId: order.customer.user.id,
@@ -281,6 +314,7 @@ export class OrdersService {
       message: `Vendor ${order.vendor.businessName} menolak pesanan Anda #${order.orderNumber}: ${dto.rejectReason}`,
       referenceTable: 'orders',
       referenceId: order.id,
+      actionUrl: NotificationActionUrl.customerOrder(order.id),
     });
 
     return await this.findOne(order.id, requestUserId);
@@ -291,13 +325,8 @@ export class OrdersService {
   async start(id: string, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertVendorOwnership(order, requestUserId);
-    this.assertTransition(order.status, OrderStatus.IN_PROGRESS);
 
-    order.status = OrderStatus.IN_PROGRESS;
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, OrderStatus.IN_PROGRESS, requestUserId);
 
     await this.notificationsService.notify({
       userId: order.customer.user.id,
@@ -306,6 +335,7 @@ export class OrdersService {
       message: `Vendor ${order.vendor.businessName} mulai mengerjakan pesanan Anda #${order.orderNumber}`,
       referenceTable: 'orders',
       referenceId: order.id,
+      actionUrl: NotificationActionUrl.customerOrder(order.id),
     });
 
     return await this.findOne(order.id, requestUserId);
@@ -316,13 +346,8 @@ export class OrdersService {
   async deliver(id: string, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertVendorOwnership(order, requestUserId);
-    this.assertTransition(order.status, OrderStatus.WAITING_CUSTOMER_CONFIRMATION);
 
-    order.status = OrderStatus.WAITING_CUSTOMER_CONFIRMATION;
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, OrderStatus.WAITING_CUSTOMER_CONFIRMATION, requestUserId);
 
     await this.notificationsService.notify({
       userId: order.customer.user.id,
@@ -331,6 +356,7 @@ export class OrdersService {
       message: `Vendor ${order.vendor.businessName} menyatakan pesanan #${order.orderNumber} sudah selesai. Mohon konfirmasi.`,
       referenceTable: 'orders',
       referenceId: order.id,
+      actionUrl: NotificationActionUrl.customerOrder(order.id),
     });
 
     return await this.findOne(order.id, requestUserId);
@@ -352,12 +378,9 @@ export class OrdersService {
       );
     }
 
-    order.status = OrderStatus.COMPLETED;
-    order.completedAt = new Date();
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, OrderStatus.COMPLETED, requestUserId, {
+      completedAt: new Date(),
+    });
 
     await this.notificationsService.notify({
       userId: order.vendor.user.id,
@@ -366,6 +389,7 @@ export class OrdersService {
       message: `Customer telah mengonfirmasi pesanan #${order.orderNumber} selesai`,
       referenceTable: 'orders',
       referenceId: order.id,
+      actionUrl: NotificationActionUrl.vendorOrder(order.id),
     });
 
     return await this.findOne(order.id, requestUserId);
@@ -376,14 +400,10 @@ export class OrdersService {
   async cancel(id: string, dto: CancelOrderDto, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertCustomerOwnership(order, requestUserId);
-    this.assertTransition(order.status, OrderStatus.CANCELLED);
 
-    order.status = OrderStatus.CANCELLED;
-    order.rejectReason = dto.reason ?? null;
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, OrderStatus.CANCELLED, requestUserId, {
+      rejectReason: dto.reason ?? null,
+    });
 
     return await this.findOne(order.id, requestUserId);
   }
@@ -392,36 +412,28 @@ export class OrdersService {
   //=========================== AJUKAN SENGKETA (customer ATAU vendor) ======================================
   async dispute(id: string, dto: DisputeOrderDto, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
-    await this.assertOwnership(order, requestUserId);
-    this.assertTransition(order.status, OrderStatus.DISPUTED);
+    const caller = await this.callerContextService.resolve(requestUserId);
+    if (!this.isCustomerOwner(order, caller) && !this.isVendorOwner(order, caller)) {
+      throw appForbidden('Anda tidak berhak mengubah order ini');
+    }
 
-    order.status = OrderStatus.DISPUTED;
-    order.rejectReason = dto.reason;
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, OrderStatus.DISPUTED, requestUserId, {
+      rejectReason: dto.reason,
+    });
 
     return await this.findOne(order.id, requestUserId);
   }
   //========================================================================================
 
-  //=========================== SELESAIKAN SENGKETA (admin) ======================================
-  // Endpoint ini masih terbuka untuk siapa saja yang login — belum ada role guard admin di codebase
-  // ini (sama seperti verify/reject pembayaran di OrderPaymentsService).
+  //=========================== SELESAIKAN SENGKETA (admin saja) ======================================
   async resolveDispute(id: string, dto: ResolveDisputeOrderDto, requestUserId: number | null) {
+    await this.callerContextService.assertAdmin(requestUserId);
     const order = await this.getOrderOrThrow(id);
-    this.assertTransition(order.status, dto.status);
 
-    order.status = dto.status;
-    if (dto.status === OrderStatus.COMPLETED) {
-      order.completedAt = new Date();
-    }
-    order.rejectReason = dto.note ?? order.rejectReason;
-    order.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
-    order.modifiedAt = new Date();
-
-    await this.orderRepository.save(order);
+    await this.transitionStatus(order, dto.status, requestUserId, {
+      ...(dto.status === OrderStatus.COMPLETED ? { completedAt: new Date() } : {}),
+      rejectReason: dto.note ?? order.rejectReason,
+    });
 
     return await this.findOne(order.id, requestUserId);
   }
@@ -429,38 +441,12 @@ export class OrdersService {
 
   //=========================== BUAT TAGIHAN PELUNASAN (customer, sisa dari DP yang sudah lunas) ======================================
   // Cuma boleh dibuat sekali per order (satu baris REMAINING), setelah ada pembayaran yang sudah
-  // PAID, dan selama masih ada sisa tagihan. Rekening tujuan di-snapshot ulang dari rekening utama
-  // vendor SAAT INI — bisa beda dari snapshot DP kalau vendor sempat mengganti rekening.
+  // PAID, dan selama masih ada sisa tagihan. Baris order dikunci selama pengecekan supaya klik
+  // ganda tidak membuat dua tagihan pelunasan. Rekening tujuan di-snapshot ulang dari rekening
+  // utama vendor SAAT INI — bisa beda dari snapshot DP kalau vendor sempat mengganti rekening.
   async createRemainingPayment(id: string, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertCustomerOwnership(order, requestUserId);
-
-    const existingPayments = await this.orderPaymentsService.findAll({
-      orderId: Number(order.id),
-      pageNumber: 1,
-      pageSize: 20,
-    });
-
-    const hasRemainingAlready = existingPayments.data.some(
-      (payment) => payment.installment === (OrderPaymentInstallment.REMAINING as string),
-    );
-    if (hasRemainingAlready) {
-      throw new ConflictException(
-        'Tagihan pelunasan untuk order ini sudah pernah dibuat — kalau sebelumnya ditolak, submit ulang bukti transfer lewat endpoint proof',
-      );
-    }
-
-    const paidAmount = existingPayments.data
-      .filter((payment) => payment.status === (OrderPaymentStatus.PAID as string))
-      .reduce((sum, payment) => sum + payment.amount, 0);
-    if (paidAmount <= 0) {
-      throw new BadRequestException('Belum ada pembayaran yang lunas untuk order ini');
-    }
-
-    const remainingAmount = order.totalAmount - paidAmount;
-    if (remainingAmount <= 0) {
-      throw new BadRequestException('Order ini sudah lunas, tidak perlu pelunasan lagi');
-    }
 
     const vendorProfile = await this.vendorProfileRepository.findOne({
       where: { id: order.vendor.id },
@@ -472,15 +458,51 @@ export class OrdersService {
 
     const bankAccount = await this.getVendorPrimaryBankAccountOrThrow(vendorProfile.user.id);
 
-    await this.orderPaymentsService.createForOrder({
-      orderId: order.id,
-      installment: OrderPaymentInstallment.REMAINING,
-      amount: remainingAmount,
-      bankAccountId: bankAccount.id,
-      bankName: bankAccount.bankName,
-      accountNumber: bankAccount.accountNumber,
-      accountHolderName: bankAccount.accountHolderName,
-      actorUserId: requestUserId !== null ? String(requestUserId) : null,
+    await this.dataSource.transaction(async (manager) => {
+      await manager.findOne(Order, {
+        where: { id: order.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      const existingPayments = await manager.find(OrderPayment, {
+        where: { order: { id: order.id } },
+      });
+
+      const hasRemainingAlready = existingPayments.some(
+        (payment) => payment.installment === (OrderPaymentInstallment.REMAINING as string),
+      );
+      if (hasRemainingAlready) {
+        throw appConflict(
+          AppErrorCode.PAYMENT_ALREADY_PROCESSED,
+          'Tagihan pelunasan untuk order ini sudah pernah dibuat — kalau sebelumnya ditolak, submit ulang bukti transfer lewat endpoint proof',
+        );
+      }
+
+      const paidAmount = existingPayments
+        .filter((payment) => payment.status === (OrderPaymentStatus.PAID as string))
+        .reduce((sum, payment) => sum + payment.amount, 0);
+      if (paidAmount <= 0) {
+        throw new BadRequestException('Belum ada pembayaran yang lunas untuk order ini');
+      }
+
+      const remainingAmount = order.totalAmount - paidAmount;
+      if (remainingAmount <= 0) {
+        throw new BadRequestException('Order ini sudah lunas, tidak perlu pelunasan lagi');
+      }
+
+      await this.orderPaymentsService.createForOrder(
+        {
+          orderId: order.id,
+          installment: OrderPaymentInstallment.REMAINING,
+          amount: remainingAmount,
+          bankAccountId: bankAccount.id,
+          bankName: bankAccount.bankName,
+          accountNumber: bankAccount.accountNumber,
+          accountHolderName: bankAccount.accountHolderName,
+          actorUserId: requestUserId !== null ? String(requestUserId) : null,
+        },
+        manager,
+      );
     });
 
     return await this.findOne(order.id, requestUserId);
@@ -488,62 +510,100 @@ export class OrdersService {
   //========================================================================================
 
   //============================ HELPER: VALIDASI TRANSISI STATUS (ORDER_STATUS_TRANSITIONS) ==============================
+  // Status yang sama dengan target (mis. klik "Konfirmasi" dua kali) → 409 ORDER_ALREADY_PROCESSED,
+  // transisi lain yang tidak valid → 400 INVALID_STATUS_TRANSITION.
   private assertTransition(from: string, to: OrderStatus): void {
     const allowed = ORDER_STATUS_TRANSITIONS[from as OrderStatus] ?? [];
     if (!allowed.includes(to)) {
-      throw new BadRequestException(
+      if (from === (to as string)) {
+        throw appConflict(
+          AppErrorCode.ORDER_ALREADY_PROCESSED,
+          'Pesanan ini sudah diproses sebelumnya',
+        );
+      }
+      throw appBadRequest(
+        AppErrorCode.INVALID_STATUS_TRANSITION,
         `Order tidak bisa berpindah dari status ${from} ke ${to}`,
       );
     }
   }
   //========================================================================================
 
-  //============================ HELPER: RESOLVE CUSTOMER/VENDOR PROFILE MILIK CALLER ==============================
-  private async resolveCallerScope(requestUserId: number | null): Promise<CallerScope> {
-    if (requestUserId === null) {
-      return { customerProfileId: null, vendorProfileId: null };
+  //============================ HELPER: UBAH STATUS ORDER SECARA ATOMIK ==============================
+  // UPDATE ... WHERE id = :id AND status = :statusLama — kalau status sudah diubah request lain
+  // (klik ganda, dua tab), affected = 0 dan request ini ditolak 409, bukan menimpa diam-diam.
+  private async transitionStatus(
+    order: Order,
+    to: OrderStatus,
+    requestUserId: number | null,
+    extra: Partial<Pick<Order, 'confirmedAt' | 'completedAt' | 'rejectReason'>> = {},
+  ): Promise<void> {
+    this.assertTransition(order.status, to);
+
+    const result = await this.orderRepository.update(
+      { id: order.id, status: order.status },
+      {
+        ...extra,
+        status: to,
+        modifiedBy: requestUserId !== null ? String(requestUserId) : null,
+        modifiedAt: new Date(),
+      },
+    );
+
+    if (!result.affected) {
+      throw appConflict(
+        AppErrorCode.ORDER_ALREADY_PROCESSED,
+        'Pesanan ini sudah diproses oleh permintaan lain, silakan muat ulang halaman',
+      );
     }
 
-    const [customer, vendor] = await Promise.all([
-      this.customerProfileRepository.findOne({ where: { user: { id: requestUserId } } }),
-      this.vendorProfileRepository.findOne({ where: { user: { id: requestUserId } } }),
-    ]);
+    Object.assign(order, extra, { status: to });
+  }
+  //========================================================================================
+
+  //============================ HELPER: CEK KEPEMILIKAN ORDER ==============================
+  private isCustomerOwner(order: Order, caller: CallerContext): boolean {
+    return caller.customerProfileId !== null && caller.customerProfileId === order.customer.id;
+  }
+
+  private isVendorOwner(order: Order, caller: CallerContext): boolean {
+    return caller.vendorProfileId !== null && caller.vendorProfileId === order.vendor.id;
+  }
+
+  private assertCanView(order: Order, caller: CallerContext): void {
+    if (!this.isCustomerOwner(order, caller) && !this.isVendorOwner(order, caller) && !caller.isAdmin) {
+      throw appForbidden('Anda tidak berhak mengakses order ini');
+    }
+  }
+
+  private async assertVendorOwnership(order: Order, requestUserId: number | null): Promise<void> {
+    const caller = await this.callerContextService.resolve(requestUserId);
+    if (!this.isVendorOwner(order, caller)) {
+      throw appForbidden('Hanya vendor penerima pesanan yang dapat melakukan aksi ini');
+    }
+  }
+
+  private async assertCustomerOwnership(order: Order, requestUserId: number | null): Promise<void> {
+    const caller = await this.callerContextService.resolve(requestUserId);
+    if (!this.isCustomerOwner(order, caller)) {
+      throw appForbidden('Hanya customer pemilik pesanan yang dapat melakukan aksi ini');
+    }
+  }
+  //========================================================================================
+
+  //============================ HELPER: SUSUN DETAIL ORDER (+ payments & ringkasan tagihan) ==============================
+  private async buildOrderDetail(order: Order) {
+    const payments = await this.orderPaymentsService.findAllByOrder(order.id);
+    const paidAmount = payments
+      .filter((payment) => payment.status === (OrderPaymentStatus.PAID as string))
+      .reduce((sum, payment) => sum + payment.amount, 0);
 
     return {
-      customerProfileId: customer?.id ?? null,
-      vendorProfileId: vendor?.id ?? null,
+      ...order,
+      payments,
+      paidAmount,
+      outstandingAmount: Math.max(order.totalAmount - paidAmount, 0),
     };
-  }
-  //========================================================================================
-
-  //============================ HELPER: PASTIKAN CALLER PEMILIK ORDER (customer ATAU vendor) ==============================
-  private async assertOwnership(order: Order, requestUserId: number | null): Promise<void> {
-    const scope = await this.resolveCallerScope(requestUserId);
-    const isOwner =
-      (scope.customerProfileId !== null && scope.customerProfileId === order.customer.id) ||
-      (scope.vendorProfileId !== null && scope.vendorProfileId === order.vendor.id);
-
-    if (!isOwner) {
-      throw new ForbiddenException('Anda tidak berhak mengakses order ini');
-    }
-  }
-  //========================================================================================
-
-  //============================ HELPER: PASTIKAN CALLER ADALAH VENDOR PEMILIK ORDER ==============================
-  private async assertVendorOwnership(order: Order, requestUserId: number | null): Promise<void> {
-    const scope = await this.resolveCallerScope(requestUserId);
-    if (scope.vendorProfileId === null || scope.vendorProfileId !== order.vendor.id) {
-      throw new ForbiddenException('Anda tidak berhak mengubah order ini');
-    }
-  }
-  //========================================================================================
-
-  //============================ HELPER: PASTIKAN CALLER ADALAH CUSTOMER PEMILIK ORDER ==============================
-  private async assertCustomerOwnership(order: Order, requestUserId: number | null): Promise<void> {
-    const scope = await this.resolveCallerScope(requestUserId);
-    if (scope.customerProfileId === null || scope.customerProfileId !== order.customer.id) {
-      throw new ForbiddenException('Anda tidak berhak mengubah order ini');
-    }
   }
   //========================================================================================
 
@@ -567,13 +627,9 @@ export class OrdersService {
 
   //============================ HELPER: HITUNG TOTAL YANG SUDAH PAID UNTUK ORDER INI ==============================
   private async getPaidAmount(orderId: string): Promise<number> {
-    const payments = await this.orderPaymentsService.findAll({
-      orderId: Number(orderId),
-      pageNumber: 1,
-      pageSize: 20,
-    });
+    const payments = await this.orderPaymentsService.findAllByOrder(orderId);
 
-    return payments.data
+    return payments
       .filter((payment) => payment.status === (OrderPaymentStatus.PAID as string))
       .reduce((sum, payment) => sum + payment.amount, 0);
   }

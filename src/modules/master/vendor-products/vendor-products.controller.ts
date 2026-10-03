@@ -21,6 +21,7 @@ import { VendorProductsService } from './vendor-products.service';
 import { CreateVendorProductDto } from './dto/create-vendor-product.dto';
 import { UpdateVendorProductDto } from './dto/update-vendor-product.dto';
 import { FindAllVendorProductDto } from './dto/find-all-vendor-product.dto';
+import { CheckAvailabilityDto } from './dto/check-availability.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import {
@@ -29,6 +30,8 @@ import {
   ApiCreateVendorProduct,
   ApiUpdateVendorProduct,
   ApiDeleteVendorProduct,
+  ApiGetVendorProductFilterOptions,
+  ApiCheckVendorProductAvailability,
 } from './decorators/vendor-products-swagger.decorator';
 
 // Nama field file "images" mengikuti field upload multi-file di form create product Frontend.
@@ -53,6 +56,23 @@ export class VendorProductsController {
     @Query() query: FindAllVendorProductDto,
   ) {
     return this.vendorProductsService.findAll(query);
+  }
+
+  @Get('filter-options')
+  @ResponseMessage("Success Get Vendor Product Filter Options")
+  @ApiGetVendorProductFilterOptions()
+  getFilterOptions() {
+    return this.vendorProductsService.getFilterOptions();
+  }
+
+  @Get(':id/availability')
+  @ResponseMessage("Success Check Vendor Product Availability")
+  @ApiCheckVendorProductAvailability()
+  checkAvailability(
+    @Param('id') id: string,
+    @Query() query: CheckAvailabilityDto,
+  ) {
+    return this.vendorProductsService.checkAvailability(id, query.eventDate);
   }
 
   @Get(':id')
@@ -99,8 +119,10 @@ export class VendorProductsController {
   @ApiDeleteVendorProduct()
   remove(
     @Param('id') id: string,
+    @Req() request: Request,
   ) {
-    return this.vendorProductsService.remove(id);
+    const user = request.user as any;
+    return this.vendorProductsService.remove(id, user?.userId ?? null);
   }
 
 }

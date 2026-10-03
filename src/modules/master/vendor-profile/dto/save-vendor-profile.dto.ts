@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform, Type, plainToInstance } from 'class-transformer';
+import type { ClassConstructor } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -26,6 +27,20 @@ function parseIfJsonString({ value }: { value: unknown }): unknown {
   } catch {
     return value;
   }
+}
+
+// Field nested yang dikirim sebagai JSON string di multipart: hasil JSON.parse masih plain object,
+// dan @Type tidak dijalankan ulang setelah @Transform — jadi item dikonversi ke instance DTO di sini
+// supaya ValidationPipe (whitelist) mengenali properti & validasinya.
+export function parseJsonAs<T>(cls: ClassConstructor<T>) {
+  return ({ value }: { value: unknown }): unknown => {
+    const parsed = parseIfJsonString({ value });
+    const toInstance = (item: unknown) =>
+      item !== null && typeof item === 'object' && !Array.isArray(item)
+        ? plainToInstance(cls, item)
+        : item;
+    return Array.isArray(parsed) ? parsed.map(toInstance) : toInstance(parsed);
+  };
 }
 
 // Diexport supaya bisa dipakai ulang di UpdateVendorProfileDto tanpa duplikasi rule validasi.
@@ -174,11 +189,11 @@ export class SaveVendorProfileDto {
 
   @ApiPropertyOptional({
     description:
-      'Daftar kontak bisnis (dikirim sebagai JSON string di form-data)',
+      'Daftar kontak bisnis (dikirim sebagai JSON string di form-data). Mengganti seluruh kontak yang ada. Kalau field ini TIDAK dikirim, kontak yang tersimpan tidak diubah; kirim [] untuk menghapus semua kontak.',
     type: [VendorContactItemDto],
   })
   @IsOptional()
-  @Transform(parseIfJsonString)
+  @Transform(parseJsonAs(VendorContactItemDto))
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => VendorContactItemDto)
@@ -190,7 +205,7 @@ export class SaveVendorProfileDto {
     type: VendorBankAccountItemDto,
   })
   @IsOptional()
-  @Transform(parseIfJsonString)
+  @Transform(parseJsonAs(VendorBankAccountItemDto))
   @ValidateNested()
   @Type(() => VendorBankAccountItemDto)
   bankAccount?: VendorBankAccountItemDto;
@@ -201,7 +216,7 @@ export class SaveVendorProfileDto {
     type: [VendorVerificationDocumentItemDto],
   })
   @IsOptional()
-  @Transform(parseIfJsonString)
+  @Transform(parseJsonAs(VendorVerificationDocumentItemDto))
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => VendorVerificationDocumentItemDto)
@@ -217,4 +232,19 @@ export class SaveVendorProfileDto {
   @Transform(parseIfJsonString)
   @IsBoolean()
   removePortfolioImages?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Mode ganti sebagian portofolio (JSON array id attachment, mis. ["12","15"]). Kalau dikirim: foto portofolio lama yang id-nya TIDAK ada di daftar ini dihapus, foto yang ada di daftar dipertahankan, dan portfolioImages baru DITAMBAHKAN (bukan mengganti semua). Kalau tidak dikirim, perilaku lama berlaku (upload baru mengganti semua).',
+    type: [String],
+    example: ['12', '15'],
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    const parsed = parseIfJsonString({ value });
+    return Array.isArray(parsed) ? parsed.map((item) => String(item)) : parsed;
+  })
+  @IsArray()
+  @IsString({ each: true })
+  keepPortfolioAttachmentIds?: string[];
 }

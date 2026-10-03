@@ -21,10 +21,18 @@ import { VerificationDocumentsService } from '../verification-documents/verifica
 import { AttachmentService } from '../attachment/attachment.service';
 import { NotificationsService } from '../../public/notifications/notifications.service';
 import { NotificationType } from '../../public/notifications/notification-type.enum';
-
-// Asumsi seed data role: id 1 = Admin (mengikuti pola ROLE_ID_CUSTOMER=2/ROLE_ID_VENDOR=3 yang
-// sudah dihardcode di RegisterService). Sesuaikan kalau ternyata id role Admin berbeda.
-const ROLE_ID_ADMIN = 1;
+import { NotificationActionUrl } from '../../public/notifications/notification-action-url';
+import { VendorProduct } from '../vendor-products/entities/vendor-product.entity';
+import { VendorProductStatus } from '../vendor-products/vendor-product-status.enum';
+import { VendorProductReview } from '../../public/vendor-product-reviews/entities/vendor-product-review.entity';
+import { Order } from '../../public/orders/entities/order.entity';
+import { OrderStatus } from '../../public/orders/order-status.enum';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
+import {
+  AppErrorCode,
+  appForbidden,
+  appNotFound,
+} from '../../../common/errors/app-error';
 
 export interface SaveVendorProfileFiles {
   portfolioImages?: Express.Multer.File[];
@@ -60,10 +68,22 @@ export class VendorProfileService {
     private readonly verificationDocumentsService: VerificationDocumentsService,
     private readonly attachmentService: AttachmentService,
     private readonly notificationsService: NotificationsService,
+
+    @InjectRepository(VendorProduct)
+    private readonly vendorProductRepository: Repository<VendorProduct>,
+
+    @InjectRepository(VendorProductReview)
+    private readonly vendorProductReviewRepository: Repository<VendorProductReview>,
+
+    @InjectRepository(Order)
+    private readonly orderRepository: Repository<Order>,
+
+    private readonly callerContextService: CallerContextService,
   ) {}
 
-  //=========================== GET ALL VENDOR PROFILE (PAGINATION) ======================================
-  async findAll(query: FindAllVendorProfileDto) {
+  //=========================== GET ALL VENDOR PROFILE (PAGINATION, admin saja) ======================================
+  async findAll(query: FindAllVendorProfileDto, requestUserId: number | null) {
+    await this.callerContextService.assertAdmin(requestUserId);
     const { filter, pageNumber = 1, pageSize = 10 } = query;
 
     const [data, total] = await this.vendorProfileRepository.findAndCount({
@@ -95,20 +115,106 @@ export class VendorProfileService {
   //========================================================================================
 
   //=========================== GET VENDOR PROFILE BY ID (+ contacts, bank accounts, verification documents, portfolio & logo attachment ids) ======================================
-  async findOne(id: number) {
+  // Berisi data sensitif (rekening, dokumen verifikasi) — hanya pemilik profile atau admin.
+  // Untuk halaman toko publik gunakan getStore().
+  async findOne(id: number, requestUserId: number | null) {
     const profile = await this.getProfileOrThrow(id);
+    await this.assertOwnerOrAdmin(profile.user.id, requestUserId);
     return await this.buildAggregatedProfile(profile);
   }
   //========================================================================================
 
   //=========================== GET VENDOR PROFILE BY USER ID (+ contacts, bank accounts, verification documents, portfolio & logo attachment ids) ======================================
-  async findByUserId(userId: number) {
+  async findByUserId(userId: number, requestUserId: number | null) {
+    await this.assertOwnerOrAdmin(userId, requestUserId);
     return await this.getAggregatedProfile(userId);
   }
   //========================================================================================
 
+  //=========================== GET PROFIL TOKO PUBLIK (aman untuk customer/vendor lain) ======================================
+  // Hanya vendor aktif & VERIFIED. Tidak menyertakan rekening, dokumen verifikasi, email/telepon,
+  // alamat lengkap, maupun data user. Produk & ulasan diambil terpisah lewat
+  // GET /vendor-products?vendorId=&marketplace=true dan GET /vendor-product-reviews?vendorId=.
+  async getStore(id: number) {
+    const profile = await this.vendorProfileRepository.findOne({ where: { id } });
+    if (
+      !profile ||
+      !profile.active ||
+      profile.status !== Number(Status.VERIFIED)
+    ) {
+      throw appNotFound(AppErrorCode.STORE_UNAVAILABLE, 'Toko tidak tersedia');
+    }
+
+    const [portfolioAttachments, logoAttachments, productCount, reviews, soldCount] =
+      await Promise.all([
+        this.attachmentService.findAll({
+          referenceTable: VENDOR_PROFILE_REFERENCE_TABLE,
+          referenceId: profile.id,
+          category: PORTFOLIO_ATTACHMENT_CATEGORY,
+          pageNumber: 1,
+          pageSize: 100,
+        }),
+        this.attachmentService.findAll({
+          referenceTable: VENDOR_PROFILE_REFERENCE_TABLE,
+          referenceId: profile.id,
+          category: LOGO_ATTACHMENT_CATEGORY,
+          pageNumber: 1,
+          pageSize: 1,
+        }),
+        this.vendorProductRepository.count({
+          where: {
+            vendor: { id: profile.id },
+            active: true,
+            status: VendorProductStatus.ACTIVE,
+          },
+        }),
+        this.vendorProductReviewRepository.find({
+          select: { id: true, rating: true },
+          where: { vendor: { id: profile.id }, active: true },
+        }),
+        this.orderRepository.count({
+          where: { vendor: { id: profile.id }, status: OrderStatus.COMPLETED },
+        }),
+      ]);
+
+    const ratingBreakdown: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    for (const review of reviews) {
+      if (ratingBreakdown[review.rating] !== undefined) {
+        ratingBreakdown[review.rating] += 1;
+      }
+    }
+    const reviewCount = reviews.length;
+    const averageRating = reviewCount
+      ? Number((reviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount).toFixed(2))
+      : 0;
+
+    return {
+      id: profile.id,
+      businessName: profile.businessName,
+      description: profile.description,
+      city: profile.city,
+      province: profile.province,
+      serviceArea: profile.serviceArea,
+      categories: profile.categories ? profile.categories.split(',') : [],
+      isVerified: profile.isVerified,
+      logoUrl: profile.logoUrl,
+      logoAttachmentId: logoAttachments.data[0]?.id ?? null,
+      portfolioAttachmentIds: portfolioAttachments.data.map((attachment) => attachment.id),
+      joinedAt: profile.createdAt,
+      stats: {
+        productCount,
+        averageRating,
+        reviewCount,
+        soldCount,
+      },
+      ratingBreakdown,
+    };
+  }
+  //========================================================================================
+
   //=========================== CREATE VENDOR PROFILE ======================================
-  async create(dto: CreateVendorProfileDto): Promise<VendorProfile> {
+  async create(dto: CreateVendorProfileDto, requestUserId: number | null): Promise<VendorProfile> {
+    await this.assertOwnerOrAdmin(dto.userId, requestUserId);
     const user = await this.userRepository.findOne({
       where: { id: dto.userId },
     });
@@ -159,6 +265,7 @@ export class VendorProfileService {
   ) {
     const existingProfile = await this.getProfileOrThrow(id);
     const userId = existingProfile.user.id;
+    await this.assertOwnerOrAdmin(userId, actorUserId !== null ? Number(actorUserId) : null);
 
     const { profile, verificationDocuments } =
       await this.dataSource.transaction(async (manager) => {
@@ -199,11 +306,11 @@ export class VendorProfileService {
 
         const savedProfile = await vendorProfileRepo.save(vendorProfile);
 
-        await this.contactsService.replaceForUser(
-          userId,
-          dto.contacts ?? [],
-          manager,
-        );
+        // Kontak hanya diganti kalau field contacts benar-benar dikirim — update yang cuma
+        // mengganti portofolio/logo tidak boleh mengosongkan kontak yang sudah tersimpan.
+        if (dto.contacts !== undefined) {
+          await this.contactsService.replaceForUser(userId, dto.contacts, manager);
+        }
 
         if (dto.bankAccount) {
           await this.bankAccountsService.upsertPrimaryForUser(
@@ -228,6 +335,7 @@ export class VendorProfileService {
       files.portfolioImages ?? [],
       actorUserId,
       dto.removePortfolioImages ?? false,
+      dto.keepPortfolioAttachmentIds,
     );
     await this.attachVerificationDocumentFiles(
       verificationDocuments,
@@ -240,8 +348,9 @@ export class VendorProfileService {
   //========================================================================================
 
   //=========================== DELETE VENDOR PROFILE ======================================
-  async remove(id: number): Promise<void> {
+  async remove(id: number, requestUserId: number | null): Promise<void> {
     const profile = await this.getProfileOrThrow(id);
+    await this.assertOwnerOrAdmin(profile.user.id, requestUserId);
     await this.vendorProfileRepository.remove(profile);
   }
   //========================================================================================
@@ -250,6 +359,7 @@ export class VendorProfileService {
   // Endpoint ini sengaja terpisah dari update() (yang murni self-service, tidak pernah mengubah
   // status) — mengikuti pola confirm/reject di OrdersService. Cuma valid dari PENDING_VERIFICATION.
   async verify(id: number, actorUserId: string | null) {
+    await this.callerContextService.assertAdmin(actorUserId !== null ? Number(actorUserId) : null);
     const profile = await this.getProfileOrThrow(id);
 
     if (profile.status !== Number(Status.PENDING_VERIFICATION)) {
@@ -273,6 +383,7 @@ export class VendorProfileService {
       message: `Selamat, akun vendor "${profile.businessName}" Anda telah disetujui.`,
       referenceTable: 'vendor_profiles',
       referenceId: profile.id,
+      actionUrl: NotificationActionUrl.vendorVerificationStatus(),
     });
 
     return await this.getAggregatedProfile(profile.user.id);
@@ -281,6 +392,7 @@ export class VendorProfileService {
 
   //=========================== TOLAK VERIFIKASI VENDOR (admin menolak) ======================================
   async reject(id: number, dto: RejectVendorProfileDto, actorUserId: string | null) {
+    await this.callerContextService.assertAdmin(actorUserId !== null ? Number(actorUserId) : null);
     const profile = await this.getProfileOrThrow(id);
 
     if (profile.status !== Number(Status.PENDING_VERIFICATION)) {
@@ -304,6 +416,7 @@ export class VendorProfileService {
       message: `Pengajuan verifikasi akun vendor "${profile.businessName}" ditolak: ${dto.rejectReason}`,
       referenceTable: 'vendor_profiles',
       referenceId: profile.id,
+      actionUrl: NotificationActionUrl.vendorVerificationStatus(),
     });
 
     return await this.getAggregatedProfile(profile.user.id);
@@ -353,6 +466,8 @@ export class VendorProfileService {
     files: SaveVendorProfileFiles,
     actorUserId: string | null,
   ) {
+    await this.assertOwnerOrAdmin(dto.userId, actorUserId !== null ? Number(actorUserId) : null);
+
     const { profile, verificationDocuments } =
       await this.dataSource.transaction(async (manager) => {
         const userRepo = manager.getRepository(User);
@@ -406,11 +521,9 @@ export class VendorProfileService {
 
         const savedProfile = await vendorProfileRepo.save(vendorProfile);
 
-        await this.contactsService.replaceForUser(
-          dto.userId,
-          dto.contacts ?? [],
-          manager,
-        );
+        if (dto.contacts !== undefined) {
+          await this.contactsService.replaceForUser(dto.userId, dto.contacts, manager);
+        }
 
         if (dto.bankAccount) {
           await this.bankAccountsService.upsertPrimaryForUser(
@@ -435,6 +548,7 @@ export class VendorProfileService {
       files.portfolioImages ?? [],
       actorUserId,
       dto.removePortfolioImages ?? false,
+      dto.keepPortfolioAttachmentIds,
     );
     await this.attachVerificationDocumentFiles(
       verificationDocuments,
@@ -450,17 +564,21 @@ export class VendorProfileService {
   }
   //========================================================================================
 
-  //============================ HELPER: GANTI / HAPUS SEMUA ATTACHMENT PORTOFOLIO ==============================
-  // removeExisting=true tanpa file baru akan menghapus semua gambar portofolio lama tanpa
-  // menggantinya — kalau file baru dikirim, upload baru selalu menggantikan semua yang lama
-  // terlepas dari nilai removeExisting (sama seperti replaceAvatarAttachment di customer-profile).
+  //============================ HELPER: GANTI / HAPUS ATTACHMENT PORTOFOLIO ==============================
+  // Dua mode:
+  // 1. keepAttachmentIds dikirim (mode ganti sebagian): foto lama yang id-nya tidak ada di daftar
+  //    dihapus, sisanya dipertahankan, dan file baru DITAMBAHKAN di urutan setelahnya.
+  // 2. Tidak dikirim (perilaku lama): removeExisting=true tanpa file baru menghapus semua foto;
+  //    kalau ada file baru, upload baru selalu menggantikan semua foto lama.
   private async replacePortfolioAttachments(
     vendorProfileId: number,
     files: Express.Multer.File[],
     actorUserId: string | null,
     removeExisting = false,
+    keepAttachmentIds?: string[],
   ): Promise<void> {
-    if (!files.length && !removeExisting) {
+    const partialMode = keepAttachmentIds !== undefined;
+    if (!partialMode && !files.length && !removeExisting) {
       return;
     }
 
@@ -472,7 +590,13 @@ export class VendorProfileService {
       pageSize: 100,
     });
 
-    for (const attachment of existing.data) {
+    const keepIds = new Set((keepAttachmentIds ?? []).map(String));
+    const toRemove = partialMode
+      ? existing.data.filter((attachment) => !keepIds.has(String(attachment.id)))
+      : existing.data;
+    const keptCount = existing.data.length - toRemove.length;
+
+    for (const attachment of toRemove) {
       try {
         await this.attachmentService.remove(attachment.id);
       } catch (error: any) {
@@ -490,7 +614,7 @@ export class VendorProfileService {
             referenceTable: VENDOR_PROFILE_REFERENCE_TABLE,
             referenceId: vendorProfileId,
             category: PORTFOLIO_ATTACHMENT_CATEGORY,
-            sortOrder: index,
+            sortOrder: keptCount + index,
           },
           actorUserId,
         );
@@ -535,19 +659,22 @@ export class VendorProfileService {
 
   //============================ HELPER: NOTIFIKASI SEMUA ADMIN SAAT VENDOR SUBMIT UNTUK VERIFIKASI ==============================
   private async notifyAdminsOfVendorSubmission(profile: VendorProfile): Promise<void> {
+    // Admin dikenali dari nama role (sama seperti CallerContextService), bukan id hardcode.
     const adminUserRoles = await this.userRoleRepository.find({
-      where: { role: { id: ROLE_ID_ADMIN } },
+      where: { role: { roleName: ILike('%admin%') } },
       relations: { user: true },
     });
 
-    for (const adminUserRole of adminUserRoles) {
+    const adminUserIds = [...new Set(adminUserRoles.map((userRole) => userRole.user.id))];
+    for (const adminUserId of adminUserIds) {
       await this.notificationsService.notify({
-        userId: adminUserRole.user.id,
+        userId: adminUserId,
         type: NotificationType.VENDOR_VERIFICATION_SUBMITTED,
         title: 'Pengajuan verifikasi vendor baru',
         message: `Vendor "${profile.businessName}" mengajukan verifikasi akun dan perlu ditinjau.`,
         referenceTable: 'vendor_profiles',
         referenceId: profile.id,
+        actionUrl: NotificationActionUrl.adminVendorVerification(profile.id),
       });
     }
   }
@@ -629,6 +756,18 @@ export class VendorProfileService {
       portfolioAttachmentIds: portfolioAttachments.data.map((attachment) => attachment.id),
       logoAttachmentId: logoAttachments.data[0]?.id ?? null,
     };
+  }
+  //========================================================================================
+
+  //============================ HELPER: PASTIKAN CALLER PEMILIK PROFILE ATAU ADMIN ==============================
+  private async assertOwnerOrAdmin(profileUserId: number, requestUserId: number | null): Promise<void> {
+    if (requestUserId !== null && Number(profileUserId) === Number(requestUserId)) {
+      return;
+    }
+    const caller = await this.callerContextService.resolve(requestUserId);
+    if (!caller.isAdmin) {
+      throw appForbidden('Anda tidak berhak mengakses atau mengubah vendor profile ini');
+    }
   }
   //========================================================================================
 

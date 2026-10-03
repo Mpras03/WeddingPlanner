@@ -1,15 +1,20 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import {
+  DataSource,
+  EntityManager,
+  FindOptionsWhere,
+  In,
+  Repository,
+} from 'typeorm';
 import { OrderPayment } from './entities/order-payment.entity';
+import { OrderPaymentProof } from './entities/order-payment-proof.entity';
 import { Order } from '../orders/entities/order.entity';
-import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
 import { FindAllOrderPaymentDto } from './dto/find-all-order-payment.dto';
 import { RejectOrderPaymentDto } from './dto/reject-order-payment.dto';
 import {
@@ -17,10 +22,21 @@ import {
   OrderPaymentInstallment,
   OrderPaymentStatus,
 } from './order-payment.enum';
-import { ORDER_STATUS_TRANSITIONS, OrderStatus } from '../orders/order-status.enum';
+import { OrderStatus } from '../orders/order-status.enum';
 import { AttachmentService } from '../../master/attachment/attachment.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-type.enum';
+import { NotificationActionUrl } from '../notifications/notification-action-url';
+import {
+  CallerContext,
+  CallerContextService,
+} from '../../../common/auth/caller-context.service';
+import {
+  AppErrorCode,
+  appBadRequest,
+  appConflict,
+  appForbidden,
+} from '../../../common/errors/app-error';
 
 export interface CreateOrderPaymentParams {
   orderId: string;
@@ -36,6 +52,12 @@ export interface CreateOrderPaymentParams {
 const ORDER_PAYMENT_REFERENCE_TABLE = 'order_payments';
 const PAYMENT_PROOF_ATTACHMENT_CATEGORY = 'payment_proof';
 
+// Status pembayaran yang boleh di-submit bukti (lihat ORDER_PAYMENT_STATUS_TRANSITIONS).
+const PROOF_SUBMITTABLE_STATUSES = [
+  OrderPaymentStatus.WAITING_PAYMENT,
+  OrderPaymentStatus.REJECTED,
+];
+
 @Injectable()
 export class OrderPaymentsService {
 
@@ -45,29 +67,54 @@ export class OrderPaymentsService {
     @InjectRepository(OrderPayment)
     private readonly orderPaymentRepository: Repository<OrderPayment>,
 
-    @InjectRepository(Order)
-    private readonly orderRepository: Repository<Order>,
+    @InjectRepository(OrderPaymentProof)
+    private readonly orderPaymentProofRepository: Repository<OrderPaymentProof>,
 
-    @InjectRepository(CustomerProfile)
-    private readonly customerProfileRepository: Repository<CustomerProfile>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
 
     private readonly attachmentService: AttachmentService,
     private readonly notificationsService: NotificationsService,
+    private readonly callerContextService: CallerContextService,
   ) {}
 
-  //=========================== GET ALL ORDER PAYMENT (PAGINATION) ======================================
-  // Catatan: endpoint ini masih dapat diakses oleh siapa pun yang login (dipakai jadi antrean
-  // verifikasi pembayaran admin) — belum ada guard role admin di codebase ini. Kalau nanti ada
-  // role guard, ini titik yang pas untuk dibatasi ke role admin saja.
-  async findAll(query: FindAllOrderPaymentDto) {
+  //=========================== GET ALL ORDER PAYMENT (PAGINATION, discope ke caller) ======================================
+  // Admin melihat semua (antrean verifikasi pembayaran), customer cuma pembayaran order miliknya,
+  // vendor cuma pembayaran order untuk produknya. User tanpa profile & bukan admin → list kosong.
+  async findAll(query: FindAllOrderPaymentDto, requestUserId: number | null) {
 
     const { orderId, status, pageNumber = 1, pageSize = 10 } = query;
+    const caller = await this.callerContextService.resolve(requestUserId);
+
+    const base: FindOptionsWhere<OrderPayment> = {
+      ...(orderId ? { order: { id: String(orderId) } } : {}),
+      ...(status ? { status } : {}),
+    };
+
+    let where: FindOptionsWhere<OrderPayment> | FindOptionsWhere<OrderPayment>[];
+    if (caller.isAdmin) {
+      where = base;
+    } else {
+      where = [];
+      if (caller.customerProfileId !== null) {
+        where.push({
+          ...base,
+          order: { ...(orderId ? { id: String(orderId) } : {}), customer: { id: caller.customerProfileId } },
+        });
+      }
+      if (caller.vendorProfileId !== null) {
+        where.push({
+          ...base,
+          order: { ...(orderId ? { id: String(orderId) } : {}), vendor: { id: caller.vendorProfileId } },
+        });
+      }
+      if (!where.length) {
+        return { data: [], total: 0, pageNumber, pageSize };
+      }
+    }
 
     const [data, total] = await this.orderPaymentRepository.findAndCount({
-      where: {
-        ...(orderId ? { order: { id: String(orderId) } } : {}),
-        ...(status ? { status } : {}),
-      },
+      where,
       relations: {
         order: {
           customer: true,
@@ -82,7 +129,7 @@ export class OrderPaymentsService {
     });
 
     const dataWithProof = await Promise.all(
-      data.map((payment) => this.attachProofId(payment)),
+      data.map((payment) => this.attachProofs(payment)),
     );
 
     return {
@@ -94,10 +141,32 @@ export class OrderPaymentsService {
   }
   //========================================================================================
 
-  //=========================== GET ORDER PAYMENT BY ID (+ proof attachment id) ======================================
-  async findOne(id: string) {
+  //=========================== GET ORDER PAYMENT BY ID (+ histori bukti) ======================================
+  async findOne(id: string, requestUserId: number | null) {
     const payment = await this.getPaymentOrThrow(id);
-    return await this.attachProofId(payment);
+    const caller = await this.callerContextService.resolve(requestUserId);
+    this.assertCanView(payment, caller);
+    return await this.attachProofs(payment);
+  }
+  //========================================================================================
+
+  //=========================== GET HISTORI BUKTI PEMBAYARAN ======================================
+  async findProofs(id: string, requestUserId: number | null) {
+    const payment = await this.getPaymentOrThrow(id);
+    const caller = await this.callerContextService.resolve(requestUserId);
+    this.assertCanView(payment, caller);
+    return await this.buildProofHistory(payment);
+  }
+  //========================================================================================
+
+  //=========================== DAFTAR PEMBAYARAN SATU ORDER (dipakai OrdersService, tanpa scope) ======================================
+  // Caller (OrdersService) sudah memvalidasi ownership order-nya sendiri.
+  async findAllByOrder(orderId: string) {
+    const payments = await this.orderPaymentRepository.find({
+      where: { order: { id: orderId } },
+      order: { id: 'ASC' },
+    });
+    return await Promise.all(payments.map((payment) => this.attachProofs(payment)));
   }
   //========================================================================================
 
@@ -135,11 +204,10 @@ export class OrderPaymentsService {
   //========================================================================================
 
   //=========================== SUBMIT / UPLOAD ULANG BUKTI PEMBAYARAN (customer) ======================================
-  // Mengikuti pola replaceAvatarAttachment di customer-profile: bukti lama untuk kategori ini
-  // dihapus (kalau ada, mis. karena sebelumnya ditolak admin), lalu bukti baru diupload. Cuma
-  // customer pemilik order yang boleh submit, dan cuma valid dari status WAITING_PAYMENT/REJECTED
-  // (lihat ORDER_PAYMENT_STATUS_TRANSITIONS) — mis. tidak bisa upload ulang untuk pembayaran yang
-  // sudah PAID.
+  // Bukti lama TIDAK dihapus — setiap upload menjadi satu baris histori di order_payment_proofs
+  // (lengkap dengan status & alasan tolak per percobaan). Cuma customer pemilik order yang boleh
+  // submit, dan cuma valid dari WAITING_PAYMENT/REJECTED. Perubahan status dilakukan atomik
+  // (UPDATE ... WHERE status IN (...)) supaya double-submit tidak membuat dua bukti menunggu verifikasi.
   async submitProof(
     id: string,
     file: Express.Multer.File | undefined,
@@ -150,30 +218,15 @@ export class OrderPaymentsService {
     }
 
     const payment = await this.getPaymentOrThrow(id);
-    await this.assertCustomerOwnership(payment, requestUserId);
+    const caller = await this.callerContextService.resolve(requestUserId);
+    if (caller.customerProfileId === null || caller.customerProfileId !== payment.order.customer.id) {
+      throw appForbidden('Anda tidak berhak mengubah pembayaran ini');
+    }
     this.assertPaymentTransition(payment.status, OrderPaymentStatus.WAITING_VERIFICATION);
 
     const actorUserId = requestUserId !== null ? String(requestUserId) : null;
 
-    const existing = await this.attachmentService.findAll({
-      referenceTable: ORDER_PAYMENT_REFERENCE_TABLE,
-      referenceId: Number(payment.id),
-      category: PAYMENT_PROOF_ATTACHMENT_CATEGORY,
-      pageNumber: 1,
-      pageSize: 10,
-    });
-
-    for (const attachment of existing.data) {
-      try {
-        await this.attachmentService.remove(attachment.id);
-      } catch (error: any) {
-        this.logger.warn(
-          `Gagal menghapus bukti pembayaran lama ${attachment.id}: ${error.message}`,
-        );
-      }
-    }
-
-    await this.attachmentService.create(
+    const attachment = await this.attachmentService.create(
       file,
       {
         referenceTable: ORDER_PAYMENT_REFERENCE_TABLE,
@@ -184,13 +237,44 @@ export class OrderPaymentsService {
       actorUserId,
     );
 
-    payment.status = OrderPaymentStatus.WAITING_VERIFICATION;
-    payment.paidAt = new Date();
-    payment.rejectReason = null;
-    payment.modifiedBy = actorUserId;
-    payment.modifiedAt = new Date();
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        const now = new Date();
+        const result = await manager.update(
+          OrderPayment,
+          { id: payment.id, status: In(PROOF_SUBMITTABLE_STATUSES) },
+          {
+            status: OrderPaymentStatus.WAITING_VERIFICATION,
+            paidAt: now,
+            rejectReason: null,
+            modifiedBy: actorUserId,
+            modifiedAt: now,
+          },
+        );
+        if (!result.affected) {
+          throw appConflict(
+            AppErrorCode.PAYMENT_ALREADY_PROCESSED,
+            'Bukti pembayaran sudah dikirim atau pembayaran sudah diproses',
+          );
+        }
 
-    await this.orderPaymentRepository.save(payment);
+        await manager.save(
+          manager.create(OrderPaymentProof, {
+            orderPayment: { id: payment.id } as OrderPayment,
+            attachmentId: attachment.id,
+            status: OrderPaymentStatus.WAITING_VERIFICATION,
+            submittedAt: now,
+            active: true,
+            createdBy: actorUserId,
+            createdAt: now,
+          }),
+        );
+      });
+    } catch (error) {
+      // Status gagal berubah → file yang barusan diupload jangan sampai jadi yatim.
+      await this.attachmentService.remove(attachment.id).catch(() => undefined);
+      throw error;
+    }
 
     await this.notificationsService.notify({
       userId: payment.order.vendor.user.id,
@@ -199,26 +283,59 @@ export class OrderPaymentsService {
       message: `Customer mengirim bukti pembayaran untuk pesanan #${payment.order.orderNumber}`,
       referenceTable: 'order_payments',
       referenceId: payment.id,
+      actionUrl: NotificationActionUrl.vendorOrder(payment.order.id),
     });
 
-    return await this.findOne(payment.id);
+    return await this.findOne(payment.id, requestUserId);
   }
   //========================================================================================
 
-  //=========================== VERIFIKASI PEMBAYARAN (admin) ======================================
-  // Efek samping: kalau order masih PENDING_PAYMENT, dimajukan ke WAITING_VENDOR_CONFIRMATION
-  // begitu pembayaran yang menentukan (DP/FULL) diverifikasi lunas.
-  async verify(id: string, actorUserId: string | null) {
+  //=========================== VERIFIKASI PEMBAYARAN (vendor pemilik order / admin) ======================================
+  // Uang ditransfer langsung ke rekening vendor, jadi vendor penerima order (atau admin) yang berhak
+  // memverifikasi. Efek samping: kalau order masih PENDING_PAYMENT, dimajukan ke
+  // WAITING_VENDOR_CONFIRMATION — semuanya dalam satu transaksi dengan update atomik, sehingga
+  // klik ganda / dua admin sekaligus tidak memproses pembayaran yang sama dua kali.
+  async verify(id: string, requestUserId: number | null) {
     const payment = await this.getPaymentOrThrow(id);
+    const caller = await this.callerContextService.resolve(requestUserId);
+    this.assertCanReview(payment, caller);
     this.assertPaymentTransition(payment.status, OrderPaymentStatus.PAID);
 
-    payment.status = OrderPaymentStatus.PAID;
-    payment.verifiedAt = new Date();
-    payment.verifiedBy = actorUserId;
-    payment.modifiedBy = actorUserId;
-    payment.modifiedAt = new Date();
+    const actorUserId = requestUserId !== null ? String(requestUserId) : null;
 
-    await this.orderPaymentRepository.save(payment);
+    const orderAdvanced = await this.dataSource.transaction(async (manager) => {
+      const now = new Date();
+      const result = await manager.update(
+        OrderPayment,
+        { id: payment.id, status: OrderPaymentStatus.WAITING_VERIFICATION },
+        {
+          status: OrderPaymentStatus.PAID,
+          verifiedAt: now,
+          verifiedBy: actorUserId,
+          modifiedBy: actorUserId,
+          modifiedAt: now,
+        },
+      );
+      if (!result.affected) {
+        throw appConflict(
+          AppErrorCode.PAYMENT_ALREADY_PROCESSED,
+          'Pembayaran ini sudah diproses sebelumnya',
+        );
+      }
+
+      await this.reviewLatestProof(manager, payment.id, OrderPaymentStatus.PAID, null, actorUserId);
+
+      const orderResult = await manager.update(
+        Order,
+        { id: payment.order.id, status: OrderStatus.PENDING_PAYMENT },
+        {
+          status: OrderStatus.WAITING_VENDOR_CONFIRMATION,
+          modifiedBy: actorUserId,
+          modifiedAt: now,
+        },
+      );
+      return !!orderResult.affected;
+    });
 
     await this.notificationsService.notify({
       userId: payment.order.customer.user.id,
@@ -227,22 +344,10 @@ export class OrderPaymentsService {
       message: `Pembayaran untuk pesanan #${payment.order.orderNumber} sudah diverifikasi`,
       referenceTable: 'order_payments',
       referenceId: payment.id,
+      actionUrl: NotificationActionUrl.customerOrder(payment.order.id),
     });
 
-    const order = await this.orderRepository.findOne({
-      where: { id: payment.order.id },
-    });
-    const canAdvanceOrder =
-      order &&
-      (ORDER_STATUS_TRANSITIONS[order.status as OrderStatus] ?? []).includes(
-        OrderStatus.WAITING_VENDOR_CONFIRMATION,
-      );
-    if (order && canAdvanceOrder) {
-      order.status = OrderStatus.WAITING_VENDOR_CONFIRMATION;
-      order.modifiedBy = actorUserId;
-      order.modifiedAt = new Date();
-      await this.orderRepository.save(order);
-
+    if (orderAdvanced) {
       await this.notificationsService.notify({
         userId: payment.order.vendor.user.id,
         type: NotificationType.NEW_ORDER,
@@ -250,24 +355,50 @@ export class OrderPaymentsService {
         message: `Pesanan #${payment.order.orderNumber} menunggu konfirmasi Anda`,
         referenceTable: 'orders',
         referenceId: payment.order.id,
+        actionUrl: NotificationActionUrl.vendorOrder(payment.order.id),
       });
     }
 
-    return await this.findOne(payment.id);
+    return await this.findOne(payment.id, requestUserId);
   }
   //========================================================================================
 
-  //=========================== TOLAK PEMBAYARAN (admin) — termasuk kasus "minta upload ulang" ======================================
-  async reject(id: string, dto: RejectOrderPaymentDto, actorUserId: string | null) {
+  //=========================== TOLAK PEMBAYARAN (vendor pemilik order / admin) — "minta upload ulang" ======================================
+  async reject(id: string, dto: RejectOrderPaymentDto, requestUserId: number | null) {
     const payment = await this.getPaymentOrThrow(id);
+    const caller = await this.callerContextService.resolve(requestUserId);
+    this.assertCanReview(payment, caller);
     this.assertPaymentTransition(payment.status, OrderPaymentStatus.REJECTED);
 
-    payment.status = OrderPaymentStatus.REJECTED;
-    payment.rejectReason = dto.rejectReason;
-    payment.modifiedBy = actorUserId;
-    payment.modifiedAt = new Date();
+    const actorUserId = requestUserId !== null ? String(requestUserId) : null;
 
-    await this.orderPaymentRepository.save(payment);
+    await this.dataSource.transaction(async (manager) => {
+      const now = new Date();
+      const result = await manager.update(
+        OrderPayment,
+        { id: payment.id, status: OrderPaymentStatus.WAITING_VERIFICATION },
+        {
+          status: OrderPaymentStatus.REJECTED,
+          rejectReason: dto.rejectReason,
+          modifiedBy: actorUserId,
+          modifiedAt: now,
+        },
+      );
+      if (!result.affected) {
+        throw appConflict(
+          AppErrorCode.PAYMENT_ALREADY_PROCESSED,
+          'Pembayaran ini sudah diproses sebelumnya',
+        );
+      }
+
+      await this.reviewLatestProof(
+        manager,
+        payment.id,
+        OrderPaymentStatus.REJECTED,
+        dto.rejectReason,
+        actorUserId,
+      );
+    });
 
     await this.notificationsService.notify({
       userId: payment.order.customer.user.id,
@@ -276,9 +407,10 @@ export class OrderPaymentsService {
       message: `Bukti pembayaran untuk pesanan #${payment.order.orderNumber} ditolak: ${dto.rejectReason}`,
       referenceTable: 'order_payments',
       referenceId: payment.id,
+      actionUrl: NotificationActionUrl.customerOrder(payment.order.id),
     });
 
-    return await this.findOne(payment.id);
+    return await this.findOne(payment.id, requestUserId);
   }
   //========================================================================================
 
@@ -286,45 +418,123 @@ export class OrderPaymentsService {
   private assertPaymentTransition(from: string, to: OrderPaymentStatus): void {
     const allowed = ORDER_PAYMENT_STATUS_TRANSITIONS[from as OrderPaymentStatus] ?? [];
     if (!allowed.includes(to)) {
-      throw new BadRequestException(
+      if (from === (OrderPaymentStatus.PAID as string) || from === (to as string)) {
+        throw appConflict(
+          AppErrorCode.PAYMENT_ALREADY_PROCESSED,
+          'Pembayaran ini sudah diproses sebelumnya',
+        );
+      }
+      throw appBadRequest(
+        AppErrorCode.INVALID_STATUS_TRANSITION,
         `Pembayaran tidak bisa berpindah dari status ${from} ke ${to}`,
       );
     }
   }
   //========================================================================================
 
-  //============================ HELPER: PASTIKAN CALLER ADALAH CUSTOMER PEMILIK ORDER ==============================
-  private async assertCustomerOwnership(
-    payment: OrderPayment,
-    requestUserId: number | null,
-  ): Promise<void> {
-    if (requestUserId === null) {
-      throw new ForbiddenException('Anda tidak berhak mengubah pembayaran ini');
+  //============================ HELPER: VALIDASI AKSES ==============================
+  // Lihat: customer pemilik order, vendor penerima order, atau admin.
+  private assertCanView(payment: OrderPayment, caller: CallerContext): void {
+    const isOwner =
+      (caller.customerProfileId !== null && caller.customerProfileId === payment.order.customer.id) ||
+      (caller.vendorProfileId !== null && caller.vendorProfileId === payment.order.vendor.id);
+    if (!isOwner && !caller.isAdmin) {
+      throw appForbidden('Anda tidak berhak mengakses pembayaran ini');
     }
+  }
 
-    const customer = await this.customerProfileRepository.findOne({
-      where: { user: { id: requestUserId } },
-    });
-
-    if (!customer || customer.id !== payment.order.customer.id) {
-      throw new ForbiddenException('Anda tidak berhak mengubah pembayaran ini');
+  // Verifikasi/tolak: vendor penerima order (uang masuk ke rekeningnya) atau admin.
+  private assertCanReview(payment: OrderPayment, caller: CallerContext): void {
+    const isVendorOwner =
+      caller.vendorProfileId !== null && caller.vendorProfileId === payment.order.vendor.id;
+    if (!isVendorOwner && !caller.isAdmin) {
+      throw appForbidden('Hanya vendor penerima pesanan atau admin yang dapat memeriksa pembayaran ini');
     }
   }
   //========================================================================================
 
-  //============================ HELPER: SUSUN PAYMENT + PROOF ATTACHMENT ID ==============================
-  private async attachProofId(payment: OrderPayment) {
-    const proofs = await this.attachmentService.findAll({
+  //============================ HELPER: TANDAI BUKTI TERAKHIR SUDAH DIPERIKSA ==============================
+  private async reviewLatestProof(
+    manager: EntityManager,
+    paymentId: string,
+    status: OrderPaymentStatus,
+    rejectReason: string | null,
+    actorUserId: string | null,
+  ): Promise<void> {
+    const latest = await manager.findOne(OrderPaymentProof, {
+      where: {
+        orderPayment: { id: paymentId },
+        status: OrderPaymentStatus.WAITING_VERIFICATION,
+      },
+      order: { id: 'DESC' },
+    });
+    if (!latest) {
+      // Data lama (sebelum tabel histori ada) — tidak ada baris proof untuk di-update.
+      return;
+    }
+
+    const now = new Date();
+    latest.status = status;
+    latest.rejectReason = rejectReason;
+    latest.reviewedAt = now;
+    latest.reviewedBy = actorUserId;
+    latest.modifiedBy = actorUserId;
+    latest.modifiedAt = now;
+    await manager.save(latest);
+  }
+  //========================================================================================
+
+  //============================ HELPER: SUSUN HISTORI BUKTI PEMBAYARAN ==============================
+  // Terbaru dulu. Untuk bukti yang diupload sebelum tabel order_payment_proofs ada, histori
+  // disintesis dari attachment payment_proof + status/rejectReason pembayaran saat ini.
+  private async buildProofHistory(payment: OrderPayment) {
+    const proofs = await this.orderPaymentProofRepository.find({
+      where: { orderPayment: { id: payment.id }, active: true },
+      order: { id: 'DESC' },
+    });
+
+    if (proofs.length) {
+      return proofs.map((proof) => ({
+        id: proof.id,
+        attachmentId: proof.attachmentId,
+        status: proof.status,
+        rejectReason: proof.rejectReason,
+        submittedAt: proof.submittedAt,
+        reviewedAt: proof.reviewedAt,
+      }));
+    }
+
+    const legacy = await this.attachmentService.findAll({
       referenceTable: ORDER_PAYMENT_REFERENCE_TABLE,
       referenceId: Number(payment.id),
       category: PAYMENT_PROOF_ATTACHMENT_CATEGORY,
       pageNumber: 1,
       pageSize: 1,
     });
+    const legacyAttachment = legacy.data[0];
+    if (!legacyAttachment) {
+      return [];
+    }
 
+    return [
+      {
+        id: null,
+        attachmentId: legacyAttachment.id,
+        status: payment.status,
+        rejectReason: payment.rejectReason,
+        submittedAt: payment.paidAt ?? legacyAttachment.createdAt,
+        reviewedAt: payment.verifiedAt,
+      },
+    ];
+  }
+
+  private async attachProofs(payment: OrderPayment) {
+    const proofs = await this.buildProofHistory(payment);
     return {
       ...payment,
-      proofAttachmentId: proofs.data[0]?.id ?? null,
+      // Tetap dipertahankan untuk kompatibilitas FE: id bukti TERBARU.
+      proofAttachmentId: proofs[0]?.attachmentId ?? null,
+      proofs,
     };
   }
   //========================================================================================

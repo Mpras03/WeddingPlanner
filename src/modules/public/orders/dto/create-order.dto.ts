@@ -6,6 +6,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   Min,
 } from 'class-validator';
 import { OrderPaymentType } from '../order-status.enum';
@@ -23,7 +24,8 @@ export class CreateOrderDto {
   vendorProductId: number;
 
   @ApiProperty({ description: 'Tanggal acara', example: '2027-06-20' })
-  @IsDateString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'eventDate harus berformat YYYY-MM-DD' })
+  @IsDateString({ strict: true })
   eventDate: string;
 
   @ApiProperty({

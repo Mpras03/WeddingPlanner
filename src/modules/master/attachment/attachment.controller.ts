@@ -20,6 +20,7 @@ import type { Request, Response } from 'express';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AttachmentService } from './attachment.service';
+import { AttachmentAccessService } from './attachment-access.service';
 import {
   ApiCreateAttachment,
   ApiDeleteAttachment,
@@ -32,37 +33,63 @@ import { CreateAttachmentDto } from './dto/create-attachment.dto';
 import { FindAllAttachmentDto } from './dto/find-all-attachment.dto';
 import { UpdateAttachmentDto } from './dto/update-attachment.dto';
 
+// Semua endpoint generik attachment memvalidasi akses lewat AttachmentAccessService
+// (aturan per tabel referensi ada di file tersebut).
 @ApiTags('Attachments')
 @ApiBearerAuth('JWT')
 @UseGuards(JwtAuthGuard)
 @Controller('attachments')
 export class AttachmentController {
-  constructor(private readonly attachmentService: AttachmentService) {}
+  constructor(
+    private readonly attachmentService: AttachmentService,
+    private readonly attachmentAccessService: AttachmentAccessService,
+  ) {}
 
   @Get()
   @ResponseMessage('Success Get All Attachment')
   @ApiFindAllAttachment()
-  findAll(@Query() query: FindAllAttachmentDto) {
-    return this.attachmentService.findAll(query);
+  async findAll(@Query() query: FindAllAttachmentDto, @Req() request: Request) {
+    const user = request.user as any;
+    const userId = user?.userId ?? null;
+    await this.attachmentAccessService.assertCanList(query, userId);
+
+    const page = await this.attachmentService.findAll(query);
+    const visible = await this.attachmentAccessService.filterVisible(page.data, userId);
+    return {
+      ...page,
+      data: visible,
+      total: visible.length === page.data.length ? page.total : visible.length,
+    };
   }
 
   @Get(':id')
   @ResponseMessage('Success Get Attachment By Id')
   @ApiFindOneAttachment()
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.attachmentService.findOne(String(id));
+  async findOne(@Param('id', ParseIntPipe) id: number, @Req() request: Request) {
+    const user = request.user as any;
+    const attachment = await this.attachmentService.findOne(String(id));
+    await this.attachmentAccessService.assertCanRead(attachment, user?.userId ?? null);
+    return attachment;
   }
 
   @Get(':id/file')
   @ApiGetAttachmentFile()
-  async getFile(@Param('id', ParseIntPipe) id: number, @Res() res: Response) {
-    const { attachment, stream } = await this.attachmentService.getFileStream(
-      String(id),
-    );
+  async getFile(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
+    @Res() res: Response,
+  ) {
+    const user = request.user as any;
+    const attachment = await this.attachmentService.findOne(String(id));
+    await this.attachmentAccessService.assertCanRead(attachment, user?.userId ?? null);
+
+    const { stream } = await this.attachmentService.getFileStream(String(id));
     res.set({
       'Content-Type': attachment.mimeType,
       'Content-Disposition': `inline; filename="${encodeURIComponent(attachment.originalName)}"`,
       'Content-Length': attachment.sizeBytes,
+      // File privat: jangan disimpan proxy/CDN bersama.
+      'Cache-Control': 'private, max-age=300',
     });
     stream.pipe(res);
   }
@@ -72,31 +99,40 @@ export class AttachmentController {
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
   @ApiCreateAttachment()
-  create(
+  async create(
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: CreateAttachmentDto,
     @Req() request: Request,
   ) {
     const user = request.user as any;
+    await this.attachmentAccessService.assertCanWrite(
+      { referenceTable: dto.referenceTable, referenceId: dto.referenceId },
+      user?.userId ?? null,
+    );
     return this.attachmentService.create(file, dto, user?.userId ?? null);
   }
 
   @Put(':id')
   @ResponseMessage('Success Update Attachment')
   @ApiUpdateAttachment()
-  update(
+  async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateAttachmentDto,
     @Req() request: Request,
   ) {
     const user = request.user as any;
+    const attachment = await this.attachmentService.findOne(String(id));
+    await this.attachmentAccessService.assertCanWrite(attachment, user?.userId ?? null);
     return this.attachmentService.update(String(id), dto, user?.userId ?? null);
   }
 
   @Delete(':id')
   @ResponseMessage('Success Delete Attachment')
   @ApiDeleteAttachment()
-  remove(@Param('id', ParseIntPipe) id: number) {
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() request: Request) {
+    const user = request.user as any;
+    const attachment = await this.attachmentService.findOne(String(id));
+    await this.attachmentAccessService.assertCanWrite(attachment, user?.userId ?? null);
     return this.attachmentService.remove(String(id));
   }
 }

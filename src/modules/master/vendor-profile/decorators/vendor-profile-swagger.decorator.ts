@@ -8,6 +8,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiConflictResponse,
+  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 
 const sampleVendorProfile = {
@@ -152,6 +153,17 @@ const updateVendorProfileBodyProperties = Object.fromEntries(
 
 export function ApiGetAllVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Caller bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Aksi ini hanya dapat dilakukan oleh admin',
+          code: 'ADMIN_ONLY',
+        },
+      },
+    }),
     ApiOperation({ summary: 'Get All Vendor Profile' }),
     ApiQuery({
       name: 'filter',
@@ -194,6 +206,17 @@ export function ApiGetAllVendorProfile() {
 
 export function ApiGetVendorProfileById() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Bukan pemilik profile dan bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiOperation({
       summary: 'Get Vendor Profile By Id',
       description:
@@ -224,6 +247,17 @@ export function ApiGetVendorProfileById() {
 
 export function ApiGetVendorProfileByUserId() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Bukan pemilik profile dan bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiOperation({
       summary: 'Get Vendor Profile By User Id',
       description:
@@ -254,6 +288,17 @@ export function ApiGetVendorProfileByUserId() {
 
 export function ApiCreateVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Bukan pemilik profile dan bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiOperation({ summary: 'Create Vendor Profile' }),
     ApiCreatedResponse({
       description: 'Berhasil membuat vendor profile baru',
@@ -290,6 +335,17 @@ export function ApiCreateVendorProfile() {
 
 export function ApiUpdateVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Bukan pemilik profile dan bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiOperation({
       summary: 'Update Vendor Profile',
       description:
@@ -332,6 +388,17 @@ export function ApiUpdateVendorProfile() {
 
 export function ApiDeleteVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Bukan pemilik profile dan bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiOperation({ summary: 'Delete Vendor Profile' }),
     ApiNoContentResponse({ description: 'Berhasil menghapus vendor profile' }),
     ApiNotFoundResponse({
@@ -349,6 +416,17 @@ export function ApiDeleteVendorProfile() {
 
 export function ApiSaveDraftVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Bukan pemilik profile dan bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiOperation({
       summary: 'Save Draft Vendor Profile',
       description:
@@ -380,6 +458,17 @@ export function ApiSaveDraftVendorProfile() {
 
 export function ApiSubmitVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Bukan pemilik profile dan bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          code: 'FORBIDDEN_RESOURCE',
+        },
+      },
+    }),
     ApiOperation({
       summary: 'Submit Vendor Profile',
       description:
@@ -411,6 +500,17 @@ export function ApiSubmitVendorProfile() {
 
 export function ApiVerifyVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Caller bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Aksi ini hanya dapat dilakukan oleh admin',
+          code: 'ADMIN_ONLY',
+        },
+      },
+    }),
     ApiOperation({
       summary: 'Verifikasi Vendor (admin menyetujui)',
       description:
@@ -451,6 +551,17 @@ export function ApiVerifyVendorProfile() {
 
 export function ApiRejectVendorProfile() {
   return applyDecorators(
+    ApiForbiddenResponse({
+      description: 'Caller bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Aksi ini hanya dapat dilakukan oleh admin',
+          code: 'ADMIN_ONLY',
+        },
+      },
+    }),
     ApiOperation({
       summary: 'Tolak Verifikasi Vendor (admin menolak)',
       description:
@@ -497,6 +608,52 @@ export function ApiRejectVendorProfile() {
           statusCode: 404,
           message: 'Vendor profile not found',
           error: 'Not Found',
+        },
+      },
+    }),
+  );
+}
+
+export function ApiGetVendorStore() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Get Profil Toko Publik',
+      description:
+        'Profil toko yang aman ditampilkan ke customer/vendor lain (halaman Toko vendor). Hanya vendor aktif & VERIFIED — selain itu 404 code STORE_UNAVAILABLE. Tidak berisi rekening, dokumen verifikasi, email/telepon, maupun data user. Produk: GET /vendor-products?vendorId=:id&marketplace=true. Ulasan: GET /vendor-product-reviews?vendorId=:id.',
+    }),
+    ApiOkResponse({
+      description: 'Berhasil mengambil profil toko',
+      schema: {
+        example: {
+          status: true,
+          message: 'Success Get Vendor Store',
+          data: {
+            id: 3,
+            businessName: 'Kencana Wedding Organizer',
+            description: 'Wedding organizer berpengalaman 10 tahun di Jabodetabek',
+            city: 'Jakarta Selatan',
+            province: 'DKI Jakarta',
+            serviceArea: 'Jabodetabek',
+            categories: ['wedding_organizer', 'catering'],
+            isVerified: true,
+            logoUrl: null,
+            logoAttachmentId: '31',
+            portfolioAttachmentIds: ['32', '33'],
+            joinedAt: '2026-06-01T08:00:00.000Z',
+            stats: { productCount: 4, averageRating: 4.8, reviewCount: 25, soldCount: 40 },
+            ratingBreakdown: { 1: 0, 2: 0, 3: 1, 4: 3, 5: 21 },
+          },
+        },
+      },
+    }),
+    ApiNotFoundResponse({
+      description: 'Vendor tidak ada, tidak aktif, atau belum VERIFIED',
+      schema: {
+        example: {
+          statusCode: 404,
+          error: 'Not Found',
+          message: 'Toko tidak tersedia',
+          code: 'STORE_UNAVAILABLE',
         },
       },
     }),

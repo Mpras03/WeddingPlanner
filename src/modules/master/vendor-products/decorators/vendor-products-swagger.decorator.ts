@@ -1,12 +1,13 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiOperation,
-  ApiQuery,
   ApiBody,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 import { VendorProductStatus } from '../vendor-product-status.enum';
 
@@ -23,6 +24,7 @@ const sampleVendorProduct = {
   minimumDp: 50000000,
   duration: '8 jam',
   guestCapacity: 500,
+  maxOrdersPerDay: 1,
   serviceArea: 'Jabodetabek',
   terms: 'Pembayaran DP 50% saat booking, pelunasan H-7 sebelum acara',
   status: VendorProductStatus.DRAFT,
@@ -59,6 +61,11 @@ const vendorProductBodySchema = {
     minimumDp: { type: 'integer', example: 50000000 },
     duration: { type: 'string', example: '8 jam' },
     guestCapacity: { type: 'integer', example: 500 },
+    maxOrdersPerDay: {
+      type: 'integer',
+      example: 1,
+      description: 'Kapasitas pesanan per tanggal acara (default 1)',
+    },
     serviceArea: { type: 'string', example: 'Jabodetabek' },
     terms: {
       type: 'string',
@@ -88,40 +95,10 @@ const updateVendorProductBodyProperties = Object.fromEntries(
 
 export function ApiFindAllVendorProduct() {
   return applyDecorators(
-    ApiOperation({ summary: 'Get All Vendor Product' }),
-    ApiQuery({
-      name: 'filter',
-      required: false,
-      type: String,
-      description: 'Filter berdasarkan name atau category',
-      example: '',
-    }),
-    ApiQuery({
-      name: 'vendorId',
-      required: false,
-      type: Number,
-      description: 'Filter berdasarkan id vendor profile pemilik produk',
-      example: 1,
-    }),
-    ApiQuery({
-      name: 'status',
-      required: false,
-      enum: VendorProductStatus,
-      description: 'Filter berdasarkan status produk',
-    }),
-    ApiQuery({
-      name: 'pageNumber',
-      required: false,
-      type: Number,
-      description: 'Halaman yang ingin ditampilkan (default: 1)',
-      example: 1,
-    }),
-    ApiQuery({
-      name: 'pageSize',
-      required: false,
-      type: Number,
-      description: 'Jumlah data per halaman (default: 10)',
-      example: 10,
+    ApiOperation({
+      summary: 'Get All Vendor Product (+ filter & sorting marketplace)',
+      description:
+        'Query param lengkap ada di skema di bawah (filter, vendorId, status, category, location, minPrice, maxPrice, minCapacity, sortBy, marketplace, pageNumber, pageSize). Halaman Marketplace sebaiknya selalu mengirim marketplace=true supaya hanya produk ACTIVE milik vendor aktif & VERIFIED yang tampil. Semua filter & sorting dijalankan di server sehingga total/pagination akurat.',
     }),
     ApiOkResponse({
       description: 'Berhasil mengambil semua data vendor product dengan pagination',
@@ -138,6 +115,62 @@ export function ApiFindAllVendorProduct() {
         },
       },
     }),
+  );
+}
+
+export function ApiGetVendorProductFilterOptions() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Get Opsi Filter Marketplace',
+      description:
+        'Daftar lokasi (area layanan unik), rentang harga, kapasitas tamu maksimum, dan opsi sortBy — dihitung dari produk yang tampil di marketplace. Opsi kategori tetap dari master parameter.',
+    }),
+    ApiOkResponse({
+      description: 'Berhasil mengambil opsi filter',
+      schema: {
+        example: {
+          status: true,
+          message: 'Success Get Vendor Product Filter Options',
+          data: {
+            locations: ['Bandung', 'Jabodetabek', 'Surabaya'],
+            priceRange: { min: 5000000, max: 350000000 },
+            maxCapacity: 1500,
+            sortOptions: ['newest', 'price_asc', 'price_desc', 'rating', 'popular'],
+          },
+        },
+      },
+    }),
+  );
+}
+
+export function ApiCheckVendorProductAvailability() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Cek Ketersediaan Vendor di Tanggal Acara',
+      description:
+        'Dipakai di halaman checkout setelah customer memilih tanggal. Tanggal penuh bila jumlah order aktif produk ini di tanggal tsb ≥ maxOrdersPerDay. Order PENDING_PAYMENT hanya menahan tanggal selama 24 jam sejak checkout, kecuali bukti transfernya sedang menunggu verifikasi. reason: null | DATE_FULL | PAST_DATE | PRODUCT_UNAVAILABLE.',
+    }),
+    ApiOkResponse({
+      description: 'Hasil cek ketersediaan',
+      schema: {
+        example: {
+          status: true,
+          message: 'Success Check Vendor Product Availability',
+          data: {
+            vendorProductId: '1',
+            eventDate: '2026-12-20',
+            available: false,
+            capacity: 1,
+            bookedCount: 1,
+            remaining: 0,
+            reason: 'DATE_FULL',
+            message: 'Tanggal sudah penuh',
+          },
+        },
+      },
+    }),
+    ApiBadRequestResponse({ description: 'eventDate kosong / format bukan YYYY-MM-DD' }),
+    ApiNotFoundResponse({ description: 'Vendor product tidak ditemukan' }),
   );
 }
 
@@ -241,6 +274,7 @@ export function ApiUpdateVendorProduct() {
 export function ApiDeleteVendorProduct() {
   return applyDecorators(
     ApiOperation({ summary: 'Delete Vendor Product' }),
+    ApiForbiddenResponse({ description: 'Bukan pemilik produk (vendor) atau admin — code FORBIDDEN_RESOURCE' }),
     ApiNoContentResponse({ description: 'Berhasil menghapus vendor product' }),
     ApiNotFoundResponse({
       description: 'Vendor product tidak ditemukan',

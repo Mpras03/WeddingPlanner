@@ -52,6 +52,10 @@ export class VendorProduct {
   @Column({ name: 'guest_capacity', type: 'int', nullable: true })
   guestCapacity: number | null;
 
+  // Jumlah maksimal order aktif per tanggal acara untuk produk ini (dipakai cek ketersediaan).
+  @Column({ name: 'max_orders_per_day', type: 'int', default: 1 })
+  maxOrdersPerDay: number;
+
   @Column({ name: 'service_area', type: 'text', nullable: true })
   serviceArea: string | null;
 

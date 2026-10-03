@@ -10,6 +10,10 @@ import { BankAccountsModule } from '../bank-accounts/bank-accounts.module';
 import { VerificationDocumentsModule } from '../verification-documents/verification-documents.module';
 import { AttachmentModule } from '../attachment/attachment.module';
 import { NotificationsModule } from '../../public/notifications/notifications.module';
+import { VendorProduct } from '../vendor-products/entities/vendor-product.entity';
+import { VendorProductReview } from '../../public/vendor-product-reviews/entities/vendor-product-review.entity';
+import { Order } from '../../public/orders/entities/order.entity';
+import { CallerContextModule } from '../../../common/auth/caller-context.module';
 
 @Module({
   imports: [
@@ -17,7 +21,11 @@ import { NotificationsModule } from '../../public/notifications/notifications.mo
       VendorProfile,
       User,
       UserRole,
+      VendorProduct,
+      VendorProductReview,
+      Order,
     ]),
+    CallerContextModule,
     ContactsModule,
     BankAccountsModule,
     VerificationDocumentsModule,

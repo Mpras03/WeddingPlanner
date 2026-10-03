@@ -86,9 +86,26 @@ const sampleAggregatedOrder = {
       paidAt: null,
       verifiedAt: null,
       proofAttachmentId: null,
+      proofs: [],
     },
   ],
+  // Ringkasan tagihan: total pembayaran PAID dan sisa yang belum lunas.
+  paidAmount: 0,
+  outstandingAmount: 250000000,
 };
+
+const alreadyProcessedOrderResponse = ApiConflictResponse({
+  description:
+    'Order sudah diproses oleh permintaan lain (klik ganda / dua tab) — code ORDER_ALREADY_PROCESSED',
+  schema: {
+    example: {
+      statusCode: 409,
+      error: 'Conflict',
+      message: 'Pesanan ini sudah diproses oleh permintaan lain, silakan muat ulang halaman',
+      code: 'ORDER_ALREADY_PROCESSED',
+    },
+  },
+});
 
 export function ApiFindAllOrder() {
   return applyDecorators(
@@ -209,9 +226,21 @@ export function ApiCreateOrder() {
     ApiOperation({
       summary: 'Create Order (checkout)',
       description:
-        'Membuat order dari checkout marketplace, sekaligus membuat installment pembayaran pertama (DP atau FULL) berikut instruksi rekening tujuan (snapshot dari rekening utama vendor). Customer pemilik order selalu diambil dari token JWT (bukan dari body). Harga & vendor selalu ditentukan dari data vendor_products di server. Vendor harus aktif & berstatus VERIFIED, dan produknya harus ACTIVE.',
+        'Membuat order dari checkout marketplace, sekaligus membuat installment pembayaran pertama (DP atau FULL) berikut instruksi rekening tujuan (snapshot dari rekening utama vendor). Customer pemilik order selalu diambil dari token JWT (bukan dari body). Harga & vendor selalu ditentukan dari data vendor_products di server. Vendor harus aktif & berstatus VERIFIED, dan produknya harus ACTIVE. Ketersediaan tanggal dicek ulang di server (kapasitas maxOrdersPerDay produk).',
     }),
     ApiBody({ schema: createOrderBodySchema }),
+    ApiConflictResponse({
+      description:
+        'DATE_FULL: tanggal sudah penuh; DUPLICATE_ORDER: customer sudah punya order aktif untuk produk & tanggal yang sama',
+      schema: {
+        example: {
+          statusCode: 409,
+          error: 'Conflict',
+          message: 'Tanggal sudah penuh, silakan pilih tanggal lain',
+          code: 'DATE_FULL',
+        },
+      },
+    }),
     ApiCreatedResponse({
       description: 'Berhasil membuat order baru',
       schema: {
@@ -224,7 +253,7 @@ export function ApiCreateOrder() {
     }),
     ApiBadRequestResponse({
       description:
-        'Produk tidak tersedia untuk dipesan, vendor belum aktif/terverifikasi, atau vendor belum melengkapi rekening bank utama',
+        'PRODUCT_UNAVAILABLE: produk/vendor tidak bisa dipesan; PAST_DATE: tanggal acara sudah lewat; atau vendor belum melengkapi rekening bank utama',
       schema: {
         example: {
           statusCode: 400,
@@ -248,6 +277,7 @@ export function ApiCreateOrder() {
 
 export function ApiConfirmOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Konfirmasi Order (vendor menerima)',
       description: 'Vendor menerima pesanan yang sedang menunggu konfirmasi (WAITING_VENDOR_CONFIRMATION → CONFIRMED).',
@@ -297,6 +327,7 @@ export function ApiConfirmOrder() {
 
 export function ApiRejectOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Tolak Order (vendor menolak)',
       description: 'Vendor menolak pesanan yang sedang menunggu konfirmasi (WAITING_VENDOR_CONFIRMATION → REJECTED_BY_VENDOR).',
@@ -381,6 +412,7 @@ const orderTransitionBadRequestResponse = ApiBadRequestResponse({
 
 export function ApiStartOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Mulai Kerjakan Order (vendor)',
       description: 'Vendor menandai order mulai dikerjakan (CONFIRMED → IN_PROGRESS).',
@@ -412,6 +444,7 @@ export function ApiStartOrder() {
 
 export function ApiDeliverOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Tandai Layanan Selesai Dikerjakan (vendor)',
       description:
@@ -444,6 +477,7 @@ export function ApiDeliverOrder() {
 
 export function ApiCompleteOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Selesaikan Order (customer mengonfirmasi)',
       description:
@@ -485,6 +519,7 @@ export function ApiCompleteOrder() {
 
 export function ApiCancelOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Batalkan Order (customer)',
       description: 'Customer membatalkan order miliknya sendiri (PENDING_PAYMENT atau CONFIRMED → CANCELLED).',
@@ -524,6 +559,7 @@ export function ApiCancelOrder() {
 
 export function ApiDisputeOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Ajukan Sengketa (customer atau vendor)',
       description:
@@ -565,9 +601,21 @@ export function ApiDisputeOrder() {
 
 export function ApiResolveDisputeOrder() {
   return applyDecorators(
+    alreadyProcessedOrderResponse,
     ApiOperation({
-      summary: 'Selesaikan Sengketa (admin)',
-      description: 'Menutup sengketa (DISPUTED → COMPLETED atau CANCELLED, tergantung hasil mediasi).',
+      summary: 'Selesaikan Sengketa (admin saja)',
+      description: 'Menutup sengketa (DISPUTED → COMPLETED atau CANCELLED, tergantung hasil mediasi). Non-admin → 403 code ADMIN_ONLY.',
+    }),
+    ApiForbiddenResponse({
+      description: 'Caller bukan admin',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message: 'Aksi ini hanya dapat dilakukan oleh admin',
+          code: 'ADMIN_ONLY',
+        },
+      },
     }),
     ApiBody({
       schema: {

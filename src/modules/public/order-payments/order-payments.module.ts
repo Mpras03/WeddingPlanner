@@ -4,7 +4,8 @@ import { OrderPaymentsService } from './order-payments.service';
 import { OrderPaymentsController } from './order-payments.controller';
 import { OrderPayment } from './entities/order-payment.entity';
 import { Order } from '../orders/entities/order.entity';
-import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
+import { OrderPaymentProof } from './entities/order-payment-proof.entity';
+import { CallerContextModule } from '../../../common/auth/caller-context.module';
 import { AttachmentModule } from '../../master/attachment/attachment.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
@@ -12,9 +13,10 @@ import { NotificationsModule } from '../notifications/notifications.module';
   imports: [
     TypeOrmModule.forFeature([
       OrderPayment,
+      OrderPaymentProof,
       Order,
-      CustomerProfile,
     ]),
+    CallerContextModule,
     AttachmentModule,
     NotificationsModule,
   ],

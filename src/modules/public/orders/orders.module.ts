@@ -9,6 +9,8 @@ import { VendorProduct } from '../../master/vendor-products/entities/vendor-prod
 import { BankAccount } from '../../master/bank-accounts/entities/bank-account.entity';
 import { OrderPaymentsModule } from '../order-payments/order-payments.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { VendorProductsModule } from '../../master/vendor-products/vendor-products.module';
+import { CallerContextModule } from '../../../common/auth/caller-context.module';
 
 @Module({
   imports: [
@@ -21,6 +23,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
     ]),
     OrderPaymentsModule,
     NotificationsModule,
+    VendorProductsModule,
+    CallerContextModule,
   ],
   providers: [OrdersService],
   controllers: [OrdersController],

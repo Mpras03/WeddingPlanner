@@ -45,3 +45,24 @@ export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   [OrderStatus.REJECTED_BY_VENDOR]: [],
   [OrderStatus.DISPUTED]: [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
 };
+
+// Status order yang "mengunci" slot tanggal acara sebuah produk (dipakai cek ketersediaan &
+// validasi checkout). PENDING_PAYMENT ditangani terpisah: hanya dihitung selama masih "segar"
+// (lihat PENDING_PAYMENT_HOLD_HOURS) atau bila bukti transfernya sedang menunggu verifikasi.
+export const DATE_LOCKING_ORDER_STATUSES: OrderStatus[] = [
+  OrderStatus.WAITING_VENDOR_CONFIRMATION,
+  OrderStatus.CONFIRMED,
+  OrderStatus.IN_PROGRESS,
+  OrderStatus.WAITING_CUSTOMER_CONFIRMATION,
+  OrderStatus.DISPUTED,
+];
+
+// Order PENDING_PAYMENT yang lebih lama dari ini tanpa bukti transfer tidak lagi menahan tanggal,
+// supaya slot tidak terkunci oleh checkout yang tidak pernah dibayar.
+export const PENDING_PAYMENT_HOLD_HOURS = 24;
+
+// Status order yang dianggap "masih berjalan" (bukan terminal) — dipakai cek checkout ganda.
+export const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
+  OrderStatus.PENDING_PAYMENT,
+  ...DATE_LOCKING_ORDER_STATUSES,
+];
