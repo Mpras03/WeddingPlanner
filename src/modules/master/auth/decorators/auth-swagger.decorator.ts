@@ -75,7 +75,12 @@ export function ApiLogin() {
 
 export function ApiLogout() {
   return applyDecorators(
-    ApiOperation({ summary: 'Logout' }),
+    ApiBearerAuth('JWT'),
+    ApiOperation({
+      summary: 'Logout',
+      description:
+        'Mencabut access token yang dipakai request ini. Setelah logout, token tersebut ditolak (401) oleh semua endpoint walaupun belum expired.',
+    }),
     ApiOkResponse({
       description: 'Berhasil logout',
       schema: {
@@ -85,6 +90,9 @@ export function ApiLogout() {
           data: null,
         },
       },
+    }),
+    ApiUnauthorizedResponse({
+      description: 'Token tidak ada, tidak valid, expired, atau sudah di-logout',
     }),
   );
 }

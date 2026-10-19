@@ -8,6 +8,7 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import type { Request } from 'express';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import type { AuthenticatedUser } from './strategies/jwt.strategy';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import {
   ApiLogin,
@@ -45,9 +46,10 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Success Logout')
+  @UseGuards(JwtAuthGuard)
   @ApiLogout()
-  logout() {
-    return this.authService.logout();
+  logout(@Req() request: Request) {
+    return this.authService.logout(request.user as AuthenticatedUser);
   }
 
   //=========================================================================================

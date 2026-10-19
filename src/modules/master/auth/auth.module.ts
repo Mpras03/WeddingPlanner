@@ -12,6 +12,8 @@ import { UserRole } from '../user-roles/entities/user-role.entity';
 import { Otp } from './entities/otp.entity';
 import { OtpService } from './otp/otp.service';
 import { MailService } from './mail/mail.service';
+import { RevokedToken } from './entities/revoked-token.entity';
+import { TokenRevocationService } from './token/token-revocation.service';
 
 @Module({
   imports: [
@@ -21,6 +23,7 @@ import { MailService } from './mail/mail.service';
     TypeOrmModule.forFeature([
         UserRole,
         Otp,
+        RevokedToken,
     ]),
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -35,7 +38,7 @@ import { MailService } from './mail/mail.service';
     })
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, OtpService, MailService],
+  providers: [AuthService, JwtStrategy, OtpService, MailService, TokenRevocationService],
   exports: [OtpService],
 })
 export class AuthModule {}

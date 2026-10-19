@@ -12,6 +12,9 @@ import { Repository } from 'typeorm';
 import { UserRole } from '../user-roles/entities/user-role.entity';
 import { OtpService } from './otp/otp.service';
 import { OtpPurpose } from './otp/otp-purpose.enum';
+import { TokenRevocationService } from './token/token-revocation.service';
+import type { AuthenticatedUser } from './strategies/jwt.strategy';
+import { randomUUID } from 'crypto';
 
 // minimal 8 karakter, minimal 1 huruf besar, minimal 1 angka, minimal 1 simbol
 const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
@@ -24,6 +27,7 @@ export class AuthService {
         private readonly jwtService: JwtService,
         private readonly cryptographyService: CryptographyService,
         private readonly otpService: OtpService,
+        private readonly tokenRevocationService: TokenRevocationService,
 
         @InjectRepository(UserRole)
         private readonly userRoleRepository: Repository<UserRole>,
@@ -80,7 +84,8 @@ export class AuthService {
         const { roles, listRoles } = await this.getUserRoles(user.id);
 
         return {
-            access_token: await this.jwtService.signAsync(payload),
+            // jwtid (jti) unik per login supaya token ini bisa dicabut sendiri saat logout.
+            access_token: await this.jwtService.signAsync(payload, { jwtid: randomUUID() }),
             user: {
             id: user.id,
             email: user.email,
@@ -96,7 +101,9 @@ export class AuthService {
     //=======================================================================
 
     //============================= LOGOUT ==================================
-    logout() {
+    // Hanya mencabut token yang dipakai request ini — sesi di perangkat lain tetap aktif.
+    async logout(user: AuthenticatedUser) {
+        await this.tokenRevocationService.revoke(user.jti, user.userId, user.exp);
         return null;
     }
     //=======================================================================
