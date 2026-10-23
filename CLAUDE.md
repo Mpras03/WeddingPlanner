@@ -27,7 +27,7 @@ npx jest -t "should create a role"
 
 Jest root is `src/` (see `jest` key in `package.json`); test files are `*.spec.ts` colocated next to the code they test, not in a separate `test/` tree (that directory only holds the e2e spec).
 
-Requires a `.env` file (not committed) with DB, JWT, mail, crypto, and OTP settings — see keys referenced in `src/app.module.ts`, `AuthModule`, `CryptographyService`, and `OtpService` (`DB_*`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CRYPTO_SECRET_KEY`, `MAIL_*`, `OTP_EXPIRES_IN_MINUTES`, `OTP_RESET_SESSION_MINUTES`). `TypeOrmModule` runs with `synchronize: false`, so schema changes are not applied automatically from entities — there is currently no migrations folder, so schema is managed externally.
+Requires a `.env` file (not committed) with DB, JWT, mail, crypto, and OTP settings — see keys referenced in `src/app.module.ts`, `AuthModule`, `CryptographyService`, and `OtpService` (`DB_*`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CRYPTO_SECRET_KEY`, `RESEND_API_KEY`, `MAIL_FROM_NAME`, `MAIL_FROM_ADDRESS`, `OTP_EXPIRES_IN_MINUTES`, `OTP_RESET_SESSION_MINUTES`). `TypeOrmModule` runs with `synchronize: false`, so schema changes are not applied automatically from entities — there is currently no migrations folder, so schema is managed externally.
 
 ## Architecture
 
@@ -63,6 +63,7 @@ Note: list endpoints currently return `{ data, total, pageNumber, pageSize }` fr
 - Roles are many-to-many via the `UserRole` join entity (`src/modules/master/user-roles/`), with an `isPrimary` flag marking a user's primary role. `AuthService.getUserRoles()` is the canonical way to resolve a user's primary role + full role list — reuse it rather than re-querying `UserRole` directly.
 - Passwords are never sent/stored in plaintext but are also not hashed in the traditional sense: the frontend AES-encrypts the password client-side using `CryptographyService` (`aes-256-cbc`, format `<iv>:<cipher>` both base64, key derived via SHA-256 of `CRYPTO_SECRET_KEY`), and the backend stores that same cipherText in `User.passwordHash` verbatim, decrypting only to compare/validate. Do not add a second hashing layer (e.g. bcrypt) on top without understanding this is a deliberate two-way scheme, not a hash — `bcrypt` is a dependency but is currently unused in this flow.
 - OTP flow (`src/modules/master/auth/otp/otp.service.ts`) backs email verification, resend, and forgot-password: one active (`isUsed: false`) OTP per `(userId, purpose)`, 6-digit numeric, expiring via `OTP_EXPIRES_IN_MINUTES`, capped at 5 attempts. `OtpPurpose` enum distinguishes `REGISTER` vs `FORGOT_PASSWORD` flows. Forgot-password's `changePassword` step requires a *recent* verified OTP within `OTP_RESET_SESSION_MINUTES` (checked via `assertForgotPasswordVerified`), not just "verified ever."
+- Emails are sent via the Resend SDK (HTTP API, `RESEND_API_KEY`) in `MailService` (`src/modules/master/auth/mail/mail.service.ts`); send failures are logged, not thrown.
 - `OtpService` is exported from `AuthModule` for reuse by other modules (e.g. `RegisterModule` uses it directly to send the post-registration verification email) — don't duplicate OTP logic in new modules, import `AuthModule`/inject `OtpService` instead.
 
 ### Registration flow

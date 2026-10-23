@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 import { OtpPurpose } from '../otp/otp-purpose.enum';
 
 const OTP_PURPOSE_LABEL: Record<OtpPurpose, string> = {
@@ -11,18 +11,10 @@ const OTP_PURPOSE_LABEL: Record<OtpPurpose, string> = {
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
-  private readonly transporter: nodemailer.Transporter;
+  private readonly resend: Resend;
 
   constructor(private readonly configService: ConfigService) {
-    this.transporter = nodemailer.createTransport({
-      host: this.configService.get<string>('MAIL_HOST'),
-      port: Number(this.configService.get('MAIL_PORT', 587)),
-      secure: this.configService.get<string>('MAIL_SECURE') === 'true',
-      auth: {
-        user: this.configService.get<string>('MAIL_USERNAME'),
-        pass: this.configService.get<string>('MAIL_PASSWORD'),
-      },
-    });
+    this.resend = new Resend(this.configService.get<string>('RESEND_API_KEY'));
   }
 
   //=========================== KIRIM EMAIL OTP ===========================
@@ -34,8 +26,9 @@ export class MailService {
     const fromAddress = this.configService.get<string>('MAIL_FROM_ADDRESS', 'no-reply@weddingplanner.com');
 
     try {
-      await this.transporter.sendMail({
-        from: `"${fromName}" <${fromAddress}>`,
+      // Resend SDK tidak throw untuk error API (mis. API key / domain salah), tapi mengembalikan { error }
+      const { error } = await this.resend.emails.send({
+        from: `${fromName} <${fromAddress}>`,
         to,
         subject: `Kode OTP untuk ${purposeLabel}`,
         html: `
@@ -44,8 +37,11 @@ export class MailService {
           <p>Kode ini berlaku selama ${expiresInMinutes} menit. Jangan bagikan kode ini kepada siapa pun.</p>
         `,
       });
+      if (error) {
+        throw new Error(`${error.name}: ${error.message}`);
+      }
     } catch (error: any) {
-      // SMTP belum dikonfigurasi (masih pakai mail zeno untuk testing) -> jangan gagalkan alur utama,
+      // Gagal kirim email (Resend error / jaringan) -> jangan gagalkan alur utama,
       // cukup log agar OTP tetap bisa ditest secara manual dari console/database.
       this.logger.warn(
         `Gagal mengirim email OTP ke ${to} untuk purpose "${purpose}". OTP code: ${otpCode}. Error: ${error.message}`,
