@@ -15,6 +15,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { assertValidUpload, IMAGE_OR_PDF_MIME_TYPES } from '../../../common/upload/upload-validation';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
@@ -109,6 +110,9 @@ export class AttachmentController {
       { referenceTable: dto.referenceTable, referenceId: dto.referenceId },
       user?.userId ?? null,
     );
+    if (file) {
+      assertValidUpload(file, { allowedMimeTypes: IMAGE_OR_PDF_MIME_TYPES, label: 'Lampiran' });
+    }
     return this.attachmentService.create(file, dto, user?.userId ?? null);
   }
 

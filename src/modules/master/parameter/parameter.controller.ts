@@ -17,6 +17,7 @@ import { UpdateParameterDto } from './dto/update-parameter.dto';
 import { FindAllParameterDto } from './dto/find-all-parameter.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
+import { AdminGuard } from '../../../common/auth/admin.guard';
 import {
   ApiFindAllParameter,
   ApiFindOneParameter,
@@ -55,6 +56,7 @@ export class ParameterController {
   }
 
   @Post()
+  @UseGuards(AdminGuard)
   @ResponseMessage('Success Create Parameter')
   @ApiCreateParameter()
   create(@Body() dto: CreateParameterDto) {
@@ -62,6 +64,7 @@ export class ParameterController {
   }
 
   @Put(':id')
+  @UseGuards(AdminGuard)
   @ResponseMessage('Success Update Parameter')
   @ApiUpdateParameter()
   update(
@@ -72,6 +75,7 @@ export class ParameterController {
   }
 
   @Delete(':id')
+  @UseGuards(AdminGuard)
   @ResponseMessage('Success Delete Parameter')
   @ApiDeleteParameter()
   remove(@Param('id', ParseIntPipe) id: number) {

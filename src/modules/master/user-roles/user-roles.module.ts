@@ -7,6 +7,7 @@ import { Role } from '../roles/entities/role.entity';
 
 import { UserRolesController } from './user-roles.controller';
 import { UserRolesService } from './user-roles.service';
+import { CallerContextModule } from '../../../common/auth/caller-context.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { UserRolesService } from './user-roles.service';
       User,
       Role,
     ]),
+    CallerContextModule,
   ],
   controllers: [UserRolesController],
   providers: [UserRolesService],

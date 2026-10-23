@@ -57,8 +57,10 @@ export class CustomerProfileController {
   @ApiGetAllCustomerProfile()
   findAll(
     @Query() query: FindAllCustomerProfileDto,
+    @Req() request: Request,
   ) {
-    return this.customerProfileService.findAll(query);
+    const user = request.user as any;
+    return this.customerProfileService.findAll(query, user?.userId ?? null);
   }
 
   @Get(':id')
@@ -66,8 +68,10 @@ export class CustomerProfileController {
   @ApiGetCustomerProfileById()
   findOne(
     @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
   ) {
-    return this.customerProfileService.findOne(id);
+    const user = request.user as any;
+    return this.customerProfileService.findOne(id, user?.userId ?? null);
   }
 
   @Get('user/:userId')
@@ -75,8 +79,10 @@ export class CustomerProfileController {
   @ApiGetCustomerProfileByUserId()
   findByUserId(
     @Param('userId', ParseIntPipe) userId: number,
+    @Req() request: Request,
   ) {
-    return this.customerProfileService.findByUserId(userId);
+    const user = request.user as any;
+    return this.customerProfileService.findByUserId(userId, user?.userId ?? null);
   }
 
   @Post()
@@ -84,8 +90,10 @@ export class CustomerProfileController {
   @ApiCreateCustomerProfile()
   create(
     @Body() dto: CreateCustomerProfileDto,
+    @Req() request: Request,
   ) {
-    return this.customerProfileService.create(dto);
+    const user = request.user as any;
+    return this.customerProfileService.create(dto, user?.userId ?? null);
   }
 
   @Post('save-draft')
@@ -137,8 +145,10 @@ export class CustomerProfileController {
   @ApiDeleteCustomerProfile()
   remove(
     @Param('id', ParseIntPipe) id: number,
+    @Req() request: Request,
   ) {
-    return this.customerProfileService.remove(id);
+    const user = request.user as any;
+    return this.customerProfileService.remove(id, user?.userId ?? null);
   }
 
 }

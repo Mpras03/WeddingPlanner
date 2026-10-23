@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { CallerContextModule } from '../../../common/auth/caller-context.module';
 import { VerificationDocumentsService } from './verification-documents.service';
 import { VerificationDocumentsController } from './verification-documents.controller';
 import { VerificationDocument } from './entities/verification-document.entity';
@@ -12,6 +13,7 @@ import { AttachmentModule } from '../attachment/attachment.module';
       VerificationDocument,
       User,
     ]),
+    CallerContextModule,
     AttachmentModule,
   ],
   providers: [VerificationDocumentsService],

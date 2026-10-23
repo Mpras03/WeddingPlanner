@@ -6,6 +6,7 @@ import { User } from '../users/entities/user.entity';
 import { CreateContactDto } from './dto/create-contact.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import { FindAllContactDto } from './dto/find-all-contact.dto';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
 
 @Injectable()
 export class ContactsService {
@@ -15,6 +16,8 @@ export class ContactsService {
 
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+
+    private readonly callerContextService: CallerContextService,
   ) {}
 
   //=========================== GET ALL CONTACT BY USER (PAGINATION) ======================================
@@ -38,8 +41,14 @@ export class ContactsService {
   //========================================================================================
 
   //=========================== GET CONTACT BY ID ======================================
-  async findOne(id: string): Promise<Contact> {
-    return await this.getContactOrThrow(id);
+  async findOne(id: string, requestUserId: number | null): Promise<Contact> {
+    const contact = await this.getContactOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      contact.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses kontak milik user lain',
+    );
+    return contact;
   }
   //========================================================================================
 
@@ -60,8 +69,17 @@ export class ContactsService {
   //========================================================================================
 
   //=========================== UPDATE CONTACT ======================================
-  async update(id: string, dto: UpdateContactDto): Promise<Contact> {
+  async update(
+    id: string,
+    dto: UpdateContactDto,
+    requestUserId: number | null,
+  ): Promise<Contact> {
     const contact = await this.getContactOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      contact.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses kontak milik user lain',
+    );
 
     Object.assign(contact, dto);
     contact.modifiedAt = new Date();
@@ -71,8 +89,13 @@ export class ContactsService {
   //========================================================================================
 
   //=========================== DELETE CONTACT ======================================
-  async remove(id: string): Promise<void> {
+  async remove(id: string, requestUserId: number | null): Promise<void> {
     const contact = await this.getContactOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      contact.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses kontak milik user lain',
+    );
     await this.contactRepository.remove(contact);
   }
   //========================================================================================

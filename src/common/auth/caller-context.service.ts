@@ -80,4 +80,23 @@ export class CallerContextService {
     }
     return context;
   }
+
+  // Untuk data yang melekat ke satu user (akun, kontak, rekening, dokumen, customer profile):
+  // hanya pemiliknya sendiri atau admin yang boleh membaca/mengubah.
+  async assertSelfOrAdmin(
+    targetUserId: number | string | null | undefined,
+    requestUserId: number | null | undefined,
+    message = 'Anda tidak berhak mengakses data milik user lain',
+  ): Promise<CallerContext> {
+    const context = await this.resolve(requestUserId);
+    const isSelf =
+      context.userId !== null &&
+      targetUserId !== null &&
+      targetUserId !== undefined &&
+      Number(targetUserId) === context.userId;
+    if (!isSelf && !context.isAdmin) {
+      throw appForbidden(message);
+    }
+    return context;
+  }
 }

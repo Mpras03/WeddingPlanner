@@ -6,6 +6,7 @@ import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { FindAllUserRolesDto } from './dto/find-all-user-roles.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
+import { AdminGuard } from '../../../common/auth/admin.guard';
 import {
   ApiGetAllUserRoles,
   ApiAssignRoleToUser,
@@ -16,7 +17,8 @@ import {
 
 @ApiTags('User Roles')
 @ApiBearerAuth('JWT')
-@UseGuards(JwtAuthGuard)
+// Master role & penugasan role hanya boleh dikelola admin (mencegah user biasa menaikkan hak aksesnya sendiri).
+@UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('user-roles')
 export class UserRolesController {
 

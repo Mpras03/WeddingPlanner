@@ -10,6 +10,7 @@ import { User } from '../users/entities/user.entity';
 import { CreateBankAccountDto } from './dto/create-bank-account.dto';
 import { UpdateBankAccountDto } from './dto/update-bank-account.dto';
 import { FindAllBankAccountDto } from './dto/find-all-bank-account.dto';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
 
 @Injectable()
 export class BankAccountsService {
@@ -19,6 +20,8 @@ export class BankAccountsService {
 
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+
+    private readonly callerContextService: CallerContextService,
   ) {}
 
   //=========================== GET ALL BANK ACCOUNT BY USER (PAGINATION) ======================================
@@ -42,8 +45,14 @@ export class BankAccountsService {
   //========================================================================================
 
   //=========================== GET BANK ACCOUNT BY ID ======================================
-  async findOne(id: string): Promise<BankAccount> {
-    return await this.getBankAccountOrThrow(id);
+  async findOne(id: string, requestUserId: number | null): Promise<BankAccount> {
+    const bankAccount = await this.getBankAccountOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      bankAccount.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses rekening milik user lain',
+    );
+    return bankAccount;
   }
   //========================================================================================
 
@@ -79,8 +88,17 @@ export class BankAccountsService {
   //========================================================================================
 
   //=========================== UPDATE BANK ACCOUNT ======================================
-  async update(id: string, dto: UpdateBankAccountDto): Promise<BankAccount> {
+  async update(
+    id: string,
+    dto: UpdateBankAccountDto,
+    requestUserId: number | null,
+  ): Promise<BankAccount> {
     const bankAccount = await this.getBankAccountOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      bankAccount.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses rekening milik user lain',
+    );
 
     Object.assign(bankAccount, dto);
     bankAccount.modifiedAt = new Date();
@@ -90,8 +108,13 @@ export class BankAccountsService {
   //========================================================================================
 
   //=========================== DELETE BANK ACCOUNT ======================================
-  async remove(id: string): Promise<void> {
+  async remove(id: string, requestUserId: number | null): Promise<void> {
     const bankAccount = await this.getBankAccountOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      bankAccount.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses rekening milik user lain',
+    );
     await this.bankAccountRepository.remove(bankAccount);
   }
   //========================================================================================

@@ -37,6 +37,7 @@ import {
   appConflict,
   appForbidden,
 } from '../../../common/errors/app-error';
+import { assertValidUpload, PAYMENT_PROOF_MIME_TYPES } from '../../../common/upload/upload-validation';
 
 export interface CreateOrderPaymentParams {
   orderId: string;
@@ -223,6 +224,7 @@ export class OrderPaymentsService {
       throw appForbidden('Anda tidak berhak mengubah pembayaran ini');
     }
     this.assertPaymentTransition(payment.status, OrderPaymentStatus.WAITING_VERIFICATION);
+    assertValidUpload(file, { allowedMimeTypes: PAYMENT_PROOF_MIME_TYPES, label: 'Bukti pembayaran' });
 
     const actorUserId = requestUserId !== null ? String(requestUserId) : null;
 

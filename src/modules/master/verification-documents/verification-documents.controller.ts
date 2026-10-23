@@ -24,6 +24,7 @@ import { UpdateVerificationDocumentDto } from './dto/update-verification-documen
 import { FindAllVerificationDocumentDto } from './dto/find-all-verification-document.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
 import {
   ApiGetAllVerificationDocument,
   ApiGetVerificationDocumentById,
@@ -39,23 +40,32 @@ import {
 export class VerificationDocumentsController {
   constructor(
     private readonly verificationDocumentsService: VerificationDocumentsService,
+    private readonly callerContextService: CallerContextService,
   ) {}
 
   @Get('user/:userId')
   @ResponseMessage('Success Get All Verification Document')
   @ApiGetAllVerificationDocument()
-  findAll(
+  async findAll(
     @Param('userId', ParseIntPipe) userId: number,
     @Query() query: FindAllVerificationDocumentDto,
+    @Req() request: Request,
   ) {
+    const user = request.user as any;
+    await this.callerContextService.assertSelfOrAdmin(
+      userId,
+      user?.userId ?? null,
+      'Anda tidak berhak mengakses dokumen verifikasi milik user lain',
+    );
     return this.verificationDocumentsService.findAllByUser(userId, query);
   }
 
   @Get(':id')
   @ResponseMessage('Success Get Verification Document By Id')
   @ApiGetVerificationDocumentById()
-  findOne(@Param('id') id: string) {
-    return this.verificationDocumentsService.findOne(id);
+  findOne(@Param('id') id: string, @Req() request: Request) {
+    const user = request.user as any;
+    return this.verificationDocumentsService.findOne(id, user?.userId ?? null);
   }
 
   @Post('user/:userId')
@@ -63,13 +73,18 @@ export class VerificationDocumentsController {
   @UseInterceptors(FileInterceptor('file'))
   @ApiConsumes('multipart/form-data')
   @ApiCreateVerificationDocument()
-  create(
+  async create(
     @Param('userId', ParseIntPipe) userId: number,
     @Body() dto: CreateVerificationDocumentDto,
     @UploadedFile() file: Express.Multer.File,
     @Req() request: Request,
   ) {
     const user = request.user as any;
+    await this.callerContextService.assertSelfOrAdmin(
+      userId,
+      user?.userId ?? null,
+      'Anda tidak berhak mengakses dokumen verifikasi milik user lain',
+    );
     return this.verificationDocumentsService.create(
       userId,
       dto,
@@ -81,15 +96,21 @@ export class VerificationDocumentsController {
   @Put(':id')
   @ResponseMessage('Success Update Verification Document')
   @ApiUpdateVerificationDocument()
-  update(@Param('id') id: string, @Body() dto: UpdateVerificationDocumentDto) {
-    return this.verificationDocumentsService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateVerificationDocumentDto,
+    @Req() request: Request,
+  ) {
+    const user = request.user as any;
+    return this.verificationDocumentsService.update(id, dto, user?.userId ?? null);
   }
 
   @Delete(':id')
   @ResponseMessage('Success Delete Verification Document')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiDeleteVerificationDocument()
-  remove(@Param('id') id: string) {
-    return this.verificationDocumentsService.remove(id);
+  remove(@Param('id') id: string, @Req() request: Request) {
+    const user = request.user as any;
+    return this.verificationDocumentsService.remove(id, user?.userId ?? null);
   }
 }

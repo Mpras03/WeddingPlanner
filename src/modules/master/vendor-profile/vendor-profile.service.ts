@@ -19,6 +19,11 @@ import { ContactsService } from '../contacts/contacts.service';
 import { BankAccountsService } from '../bank-accounts/bank-accounts.service';
 import { VerificationDocumentsService } from '../verification-documents/verification-documents.service';
 import { AttachmentService } from '../attachment/attachment.service';
+import {
+  assertValidUploads,
+  IMAGE_MIME_TYPES,
+  IMAGE_OR_PDF_MIME_TYPES,
+} from '../../../common/upload/upload-validation';
 import { NotificationsService } from '../../public/notifications/notifications.service';
 import { NotificationType } from '../../public/notifications/notification-type.enum';
 import { NotificationActionUrl } from '../../public/notifications/notification-action-url';
@@ -467,6 +472,12 @@ export class VendorProfileService {
     actorUserId: string | null,
   ) {
     await this.assertOwnerOrAdmin(dto.userId, actorUserId !== null ? Number(actorUserId) : null);
+    // Validasi file sebelum transaksi supaya file tidak valid tidak meninggalkan profile setengah tersimpan.
+    assertValidUploads(files.portfolioImages, { allowedMimeTypes: IMAGE_MIME_TYPES, label: 'Foto portofolio' });
+    assertValidUploads(files.verificationDocumentFiles, {
+      allowedMimeTypes: IMAGE_OR_PDF_MIME_TYPES,
+      label: 'Dokumen verifikasi',
+    });
 
     const { profile, verificationDocuments } =
       await this.dataSource.transaction(async (manager) => {

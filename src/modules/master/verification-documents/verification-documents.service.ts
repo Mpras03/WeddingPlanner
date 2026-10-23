@@ -8,6 +8,9 @@ import { UpdateVerificationDocumentDto } from './dto/update-verification-documen
 import { FindAllVerificationDocumentDto } from './dto/find-all-verification-document.dto';
 import { Status } from '../../../common/enums/status.enum';
 import { AttachmentService } from '../attachment/attachment.service';
+import { assertValidUpload, IMAGE_OR_PDF_MIME_TYPES } from '../../../common/upload/upload-validation';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
+import { appForbidden } from '../../../common/errors/app-error';
 
 @Injectable()
 export class VerificationDocumentsService {
@@ -19,6 +22,8 @@ export class VerificationDocumentsService {
     private readonly userRepository: Repository<User>,
 
     private readonly attachmentService: AttachmentService,
+
+    private readonly callerContextService: CallerContextService,
   ) {}
 
   //=========================== GET ALL VERIFICATION DOCUMENT BY USER (PAGINATION) ======================================
@@ -43,8 +48,14 @@ export class VerificationDocumentsService {
   //========================================================================================
 
   //=========================== GET VERIFICATION DOCUMENT BY ID ======================================
-  async findOne(id: string): Promise<VerificationDocument> {
-    return await this.getDocumentOrThrow(id);
+  async findOne(id: string, requestUserId: number | null): Promise<VerificationDocument> {
+    const document = await this.getDocumentOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      document.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses dokumen verifikasi milik user lain',
+    );
+    return document;
   }
   //========================================================================================
 
@@ -55,6 +66,9 @@ export class VerificationDocumentsService {
     file: Express.Multer.File | undefined,
     actorUserId: string | null,
   ): Promise<VerificationDocument> {
+    if (file) {
+      assertValidUpload(file, { allowedMimeTypes: IMAGE_OR_PDF_MIME_TYPES, label: 'Dokumen verifikasi' });
+    }
     const user = await this.getUserOrThrow(userId);
 
     const document = this.verificationDocumentRepository.create({
@@ -88,8 +102,19 @@ export class VerificationDocumentsService {
   async update(
     id: string,
     dto: UpdateVerificationDocumentDto,
+    requestUserId: number | null,
   ): Promise<VerificationDocument> {
     const document = await this.getDocumentOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      document.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses dokumen verifikasi milik user lain',
+    );
+    // Status & alasan tolak adalah hasil review admin — pemilik dokumen tidak boleh menyetujui dokumennya sendiri.
+    const isReviewChange = dto.status !== undefined || dto.rejectReason !== undefined;
+    if (isReviewChange && !(await this.callerContextService.resolve(requestUserId)).isAdmin) {
+      throw appForbidden('Status verifikasi dokumen hanya dapat diubah oleh admin');
+    }
 
     Object.assign(document, dto);
     document.modifiedAt = new Date();
@@ -99,8 +124,13 @@ export class VerificationDocumentsService {
   //========================================================================================
 
   //=========================== DELETE VERIFICATION DOCUMENT ======================================
-  async remove(id: string): Promise<void> {
+  async remove(id: string, requestUserId: number | null): Promise<void> {
     const document = await this.getDocumentOrThrow(id);
+    await this.callerContextService.assertSelfOrAdmin(
+      document.user.id,
+      requestUserId,
+      'Anda tidak berhak mengakses dokumen verifikasi milik user lain',
+    );
     await this.verificationDocumentRepository.remove(document);
   }
   //========================================================================================

@@ -14,6 +14,8 @@ import { FindAllCustomerProfileDto } from './dto/find-all-customer-profile.dto';
 import { SaveCustomerProfileDto } from './dto/save-customer-profile.dto';
 import { Status } from '../../../common/enums/status.enum';
 import { AttachmentService } from '../attachment/attachment.service';
+import { assertValidUploads, IMAGE_MIME_TYPES } from '../../../common/upload/upload-validation';
+import { CallerContextService } from '../../../common/auth/caller-context.service';
 
 export interface SaveCustomerProfileFiles {
   avatarPhoto?: Express.Multer.File[];
@@ -38,10 +40,14 @@ export class CustomerProfileService {
     private readonly dataSource: DataSource,
 
     private readonly attachmentService: AttachmentService,
+
+    private readonly callerContextService: CallerContextService,
   ) {}
 
   //=========================== GET ALL CUSTOMER PROFILE (PAGINATION) ======================================
-  async findAll(query: FindAllCustomerProfileDto) {
+  // Daftar seluruh customer hanya untuk admin.
+  async findAll(query: FindAllCustomerProfileDto, requestUserId: number | null) {
+    await this.callerContextService.assertAdmin(requestUserId);
 
     const { filter, pageNumber = 1, pageSize = 10 } = query;
 
@@ -73,14 +79,16 @@ export class CustomerProfileService {
   //========================================================================================
 
   //=========================== GET CUSTOMER PROFILE BY ID (+ avatar attachment id) ======================================
-  async findOne(id: number) {
+  async findOne(id: number, requestUserId: number | null) {
     const profile = await this.getProfileOrThrow(id);
+    await this.assertOwnerOrAdmin(profile.user.id, requestUserId);
     return await this.buildAggregatedProfile(profile);
   }
   //========================================================================================
 
   //=========================== GET CUSTOMER PROFILE BY USER ID (+ avatar attachment id) ======================================
-  async findByUserId(userId: number) {
+  async findByUserId(userId: number, requestUserId: number | null) {
+    await this.assertOwnerOrAdmin(userId, requestUserId);
 
     const profile = await this.customerProfileRepository.findOne({
       where: { user: { id: userId } },
@@ -96,7 +104,8 @@ export class CustomerProfileService {
   //========================================================================================
 
   //=========================== CREATE CUSTOMER PROFILE ======================================
-  async create(dto: CreateCustomerProfileDto): Promise<CustomerProfile> {
+  async create(dto: CreateCustomerProfileDto, requestUserId: number | null): Promise<CustomerProfile> {
+    await this.assertOwnerOrAdmin(dto.userId, requestUserId);
 
     const user = await this.userRepository.findOne({
       where: { id: dto.userId },
@@ -139,7 +148,10 @@ export class CustomerProfileService {
     files: SaveCustomerProfileFiles,
     actorUserId: string | null,
   ) {
+    const requestUserId = actorUserId !== null ? Number(actorUserId) : null;
     const profile = await this.getProfileOrThrow(id);
+    await this.assertOwnerOrAdmin(profile.user.id, requestUserId);
+    assertValidUploads(files.avatarPhoto, { allowedMimeTypes: IMAGE_MIME_TYPES, label: 'Foto profil' });
 
     const fields = {
       fullName: dto.fullName,
@@ -186,13 +198,14 @@ export class CustomerProfileService {
       dto.removeAvatarPhoto ?? false,
     );
 
-    return await this.findOne(profile.id);
+    return await this.findOne(profile.id, requestUserId);
   }
   //========================================================================================
 
   //=========================== DELETE CUSTOMER PROFILE ======================================
-  async remove(id: number): Promise<void> {
+  async remove(id: number, requestUserId: number | null): Promise<void> {
     const profile = await this.getProfileOrThrow(id);
+    await this.assertOwnerOrAdmin(profile.user.id, requestUserId);
     await this.customerProfileRepository.remove(profile);
   }
   //========================================================================================
@@ -238,6 +251,10 @@ export class CustomerProfileService {
     files: SaveCustomerProfileFiles,
     actorUserId: string | null,
   ) {
+    const requestUserId = actorUserId !== null ? Number(actorUserId) : null;
+    await this.assertOwnerOrAdmin(dto.userId, requestUserId);
+    assertValidUploads(files.avatarPhoto, { allowedMimeTypes: IMAGE_MIME_TYPES, label: 'Foto profil' });
+
     const profile = await this.dataSource.transaction(async (manager) => {
       const userRepo = manager.getRepository(User);
       const user = await userRepo.findOne({ where: { id: dto.userId } });
@@ -306,7 +323,7 @@ export class CustomerProfileService {
       dto.removeAvatarPhoto ?? false,
     );
 
-    return await this.findByUserId(dto.userId);
+    return await this.findByUserId(dto.userId, requestUserId);
   }
   //========================================================================================
 
@@ -391,6 +408,16 @@ export class CustomerProfileService {
         : [],
       avatarAttachmentId: avatarAttachments.data[0]?.id ?? null,
     };
+  }
+  //========================================================================================
+
+  //============================ HELPER: VALIDASI AKSES (pemilik profile atau admin) ==============================
+  private async assertOwnerOrAdmin(profileUserId: number, requestUserId: number | null): Promise<void> {
+    await this.callerContextService.assertSelfOrAdmin(
+      profileUserId,
+      requestUserId,
+      'Anda tidak berhak mengakses atau mengubah customer profile ini',
+    );
   }
   //========================================================================================
 

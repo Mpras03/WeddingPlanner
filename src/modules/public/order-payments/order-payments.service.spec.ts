@@ -61,8 +61,8 @@ function makePayment(status: OrderPaymentStatus): OrderPayment {
 const file = {
   originalname: 'bukti.jpg',
   mimetype: 'image/jpeg',
-  buffer: Buffer.from('x'),
-  size: 1,
+  buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  size: 4,
 } as Express.Multer.File;
 
 describe('OrderPaymentsService', () => {
@@ -180,6 +180,32 @@ describe('OrderPaymentsService', () => {
       await expect(service.submitProof('7', file, 4)).rejects.toMatchObject({
         response: { statusCode: 409, code: 'PAYMENT_ALREADY_PROCESSED' },
       });
+    });
+
+    it('file bukan gambar/PDF (isi tidak cocok) → 400 INVALID_FILE_TYPE, file tidak diupload', async () => {
+      orderPaymentRepository.findOne.mockResolvedValue(
+        makePayment(OrderPaymentStatus.WAITING_PAYMENT),
+      );
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+      const fakeImage = { ...file, buffer: Buffer.from('bukan gambar') } as Express.Multer.File;
+
+      await expect(service.submitProof('7', fakeImage, 4)).rejects.toMatchObject({
+        response: { statusCode: 400, code: 'INVALID_FILE_TYPE' },
+      });
+      expect(attachmentService.create).not.toHaveBeenCalled();
+    });
+
+    it('file lebih dari 5 MB → 400 FILE_TOO_LARGE', async () => {
+      orderPaymentRepository.findOne.mockResolvedValue(
+        makePayment(OrderPaymentStatus.WAITING_PAYMENT),
+      );
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+      const bigFile = { ...file, size: 5 * 1024 * 1024 + 1 } as Express.Multer.File;
+
+      await expect(service.submitProof('7', bigFile, 4)).rejects.toMatchObject({
+        response: { statusCode: 400, code: 'FILE_TOO_LARGE' },
+      });
+      expect(attachmentService.create).not.toHaveBeenCalled();
     });
   });
 

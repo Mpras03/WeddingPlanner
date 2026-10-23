@@ -5,6 +5,7 @@ import { CustomerProfileController } from './customer-profile.controller';
 import { CustomerProfile } from './entities/customer-profile.entity';
 import { User } from '../users/entities/user.entity';
 import { AttachmentModule } from '../attachment/attachment.module';
+import { CallerContextModule } from '../../../common/auth/caller-context.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { AttachmentModule } from '../attachment/attachment.module';
       User,
     ]),
     AttachmentModule,
+    CallerContextModule,
   ],
   providers: [CustomerProfileService],
   controllers: [CustomerProfileController],
