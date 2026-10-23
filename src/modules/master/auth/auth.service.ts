@@ -147,13 +147,16 @@ export class AuthService {
 
     //========================== CHANGE PASSWORD (SETELAH OTP FORGOT PASSWORD TERVERIFIKASI) ====
     async changePassword(dto: ChangePasswordDto) {
-        const { userId, email } = await this.otpService.assertForgotPasswordVerified(dto.email);
+        const { userId, email, otpId } = await this.otpService.assertForgotPasswordVerified(dto.email);
 
         const newPassword = this.decryptPassword(dto.newPassword);
         const confirmNewPassword = this.decryptPassword(dto.confirmNewPassword);
 
         this.validatePasswordMatch(newPassword, confirmNewPassword);
         this.validatePasswordStrength(newPassword);
+
+        // sesi reset ditutup setelah validasi lolos, supaya salah ketik password tidak menghabiskan sesi
+        await this.otpService.consumeForgotPasswordSession(otpId);
 
         // simpan cipherText asli, tidak perlu di-encrypt ulang (konsisten dengan alur register/login)
         await this.usersService.updatePasswordHash(userId, dto.newPassword);

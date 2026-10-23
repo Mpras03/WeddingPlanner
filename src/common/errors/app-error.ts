@@ -17,6 +17,7 @@ export enum AppErrorCode {
   STORE_UNAVAILABLE = 'STORE_UNAVAILABLE',
   INVALID_FILE_TYPE = 'INVALID_FILE_TYPE',
   FILE_TOO_LARGE = 'FILE_TOO_LARGE',
+  PAYMENT_IN_REVIEW = 'PAYMENT_IN_REVIEW',
 }
 
 const ERROR_NAMES: Partial<Record<HttpStatus, string>> = {

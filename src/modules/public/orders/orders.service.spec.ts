@@ -71,6 +71,7 @@ describe('OrdersService', () => {
     create: jest.fn(),
     save: jest.fn(),
     findOne: jest.fn(),
+    update: jest.fn(),
   };
   const manager = {
     getRepository: jest.fn(() => txOrderRepository),
@@ -83,6 +84,7 @@ describe('OrdersService', () => {
   const orderPaymentsService = {
     createForOrder: jest.fn(),
     findAllByOrder: jest.fn(),
+    closeOpenPaymentsForOrder: jest.fn(),
   };
   const notificationsService = { notify: jest.fn() };
   const vendorProductsService = {
@@ -352,6 +354,109 @@ describe('OrdersService', () => {
         response: { statusCode: 409, code: 'PAYMENT_ALREADY_PROCESSED' },
       });
       expect(orderPaymentsService.createForOrder).not.toHaveBeenCalled();
+    });
+
+    it('order sudah dibatalkan → 400 ORDER_CLOSED', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.CANCELLED }),
+      );
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+
+      await expect(
+        service.createRemainingPayment('50', 4),
+      ).rejects.toMatchObject({
+        response: { statusCode: 400, code: 'ORDER_CLOSED' },
+      });
+      expect(orderPaymentsService.createForOrder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('confirm sebelum pembayaran awal diverifikasi', () => {
+    it('order PENDING_PAYMENT → 400 dengan pesan yang menjelaskan DP belum diverifikasi', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.PENDING_PAYMENT }),
+      );
+      callerContextService.resolve.mockResolvedValue(VENDOR);
+
+      const error = await service.confirm('50', 3).catch((e: AppException) => e);
+      expect(error).toBeInstanceOf(AppException);
+      expect((error as AppException).getResponse()).toMatchObject({
+        statusCode: 400,
+        code: 'INVALID_STATUS_TRANSITION',
+      });
+      expect((error as AppException).message).toContain('belum diverifikasi');
+      expect(orderRepository.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cancel (customer)', () => {
+    it('masih ada bukti yang diperiksa vendor → 409 PAYMENT_IN_REVIEW, status order tidak berubah', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.PENDING_PAYMENT }),
+      );
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+      orderPaymentsService.closeOpenPaymentsForOrder.mockResolvedValue({
+        waitingVerificationCount: 1,
+      });
+
+      await expect(
+        service.cancel('50', { reason: 'Ganti konsep' }, 4),
+      ).rejects.toMatchObject({
+        response: { statusCode: 409, code: 'PAYMENT_IN_REVIEW' },
+      });
+      expect(txOrderRepository.update).not.toHaveBeenCalled();
+      expect(notificationsService.notify).not.toHaveBeenCalled();
+    });
+
+    it('sukses: tagihan terbuka ditutup dalam transaksi, status diubah atomik, vendor dinotifikasi', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.CONFIRMED }),
+      );
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+      orderPaymentsService.closeOpenPaymentsForOrder.mockResolvedValue({
+        waitingVerificationCount: 0,
+      });
+      txOrderRepository.update.mockResolvedValue({ affected: 1 });
+      orderPaymentsService.findAllByOrder.mockResolvedValue([
+        { installment: 'DP', status: 'PAID', amount: 400 },
+      ]);
+
+      const result = await service.cancel('50', { reason: 'Acara diundur' }, 4);
+
+      expect(orderPaymentsService.closeOpenPaymentsForOrder).toHaveBeenCalledWith(
+        '50',
+        '4',
+        manager,
+      );
+      expect(txOrderRepository.update).toHaveBeenCalledWith(
+        { id: '50', status: OrderStatus.CONFIRMED },
+        expect.objectContaining({
+          status: OrderStatus.CANCELLED,
+          rejectReason: 'Acara diundur',
+        }),
+      );
+      expect(orderRepository.update).not.toHaveBeenCalled();
+      expect(notificationsService.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 3,
+          type: 'ORDER_CANCELLED_BY_CUSTOMER',
+          actionUrl: '/vendor/orders/50',
+        }),
+      );
+      // DP yang sudah dibayar tetap tercatat, tapi order batal tidak punya sisa tagihan lagi.
+      expect(result).toMatchObject({ paidAmount: 400, outstandingAmount: 0 });
+    });
+
+    it('vendor tidak boleh membatalkan lewat endpoint customer → 403', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.CONFIRMED }),
+      );
+      callerContextService.resolve.mockResolvedValue(VENDOR);
+
+      await expect(service.cancel('50', {}, 3)).rejects.toMatchObject({
+        response: { statusCode: 403 },
+      });
+      expect(orderPaymentsService.closeOpenPaymentsForOrder).not.toHaveBeenCalled();
     });
   });
 });

@@ -21,7 +21,10 @@ export const ORDER_PAYMENT_STATUS_TRANSITIONS: Record<
   OrderPaymentStatus,
   OrderPaymentStatus[]
 > = {
-  [OrderPaymentStatus.PENDING]: [OrderPaymentStatus.WAITING_PAYMENT],
+  [OrderPaymentStatus.PENDING]: [
+    OrderPaymentStatus.WAITING_PAYMENT,
+    OrderPaymentStatus.EXPIRED,
+  ],
   [OrderPaymentStatus.WAITING_PAYMENT]: [
     OrderPaymentStatus.WAITING_VERIFICATION,
     OrderPaymentStatus.EXPIRED,
@@ -31,7 +34,10 @@ export const ORDER_PAYMENT_STATUS_TRANSITIONS: Record<
     OrderPaymentStatus.REJECTED,
   ],
   [OrderPaymentStatus.PAID]: [OrderPaymentStatus.REFUNDED],
-  [OrderPaymentStatus.REJECTED]: [OrderPaymentStatus.WAITING_VERIFICATION],
+  [OrderPaymentStatus.REJECTED]: [
+    OrderPaymentStatus.WAITING_VERIFICATION,
+    OrderPaymentStatus.EXPIRED,
+  ],
   [OrderPaymentStatus.FAILED]: [],
   [OrderPaymentStatus.EXPIRED]: [],
   [OrderPaymentStatus.REFUNDED]: [],

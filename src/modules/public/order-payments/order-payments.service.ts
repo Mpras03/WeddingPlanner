@@ -22,7 +22,7 @@ import {
   OrderPaymentInstallment,
   OrderPaymentStatus,
 } from './order-payment.enum';
-import { OrderStatus } from '../orders/order-status.enum';
+import { CLOSED_ORDER_STATUSES, OrderStatus } from '../orders/order-status.enum';
 import { AttachmentService } from '../../master/attachment/attachment.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-type.enum';
@@ -55,6 +55,13 @@ const PAYMENT_PROOF_ATTACHMENT_CATEGORY = 'payment_proof';
 
 // Status pembayaran yang boleh di-submit bukti (lihat ORDER_PAYMENT_STATUS_TRANSITIONS).
 const PROOF_SUBMITTABLE_STATUSES = [
+  OrderPaymentStatus.WAITING_PAYMENT,
+  OrderPaymentStatus.REJECTED,
+];
+
+// Tagihan yang belum dibayar — ditutup (EXPIRED) saat order dibatalkan.
+const OPEN_BILL_STATUSES = [
+  OrderPaymentStatus.PENDING,
   OrderPaymentStatus.WAITING_PAYMENT,
   OrderPaymentStatus.REJECTED,
 ];
@@ -204,6 +211,44 @@ export class OrderPaymentsService {
   }
   //========================================================================================
 
+  //=========================== TUTUP TAGIHAN TERBUKA (dipakai OrdersService.cancel, di dalam transaksinya) ======================================
+  // Tagihan yang belum dibayar ditandai EXPIRED supaya tidak bisa diupload bukti lagi. Pembayaran
+  // yang sudah PAID tetap tercatat apa adanya — pembatalan tidak otomatis me-refund (sesuai ketentuan
+  // yang ditampilkan FE saat membatalkan). Jumlah pembayaran WAITING_VERIFICATION dihitung SETELAH
+  // tagihan ditutup, sehingga bukti yang masuk bersamaan dengan pembatalan tetap terdeteksi dan
+  // caller bisa membatalkan transaksinya.
+  async closeOpenPaymentsForOrder(
+    orderId: string,
+    actorUserId: string | null,
+    manager: EntityManager,
+  ): Promise<{ waitingVerificationCount: number }> {
+    const repo = manager.getRepository(OrderPayment);
+    const payments = await repo.find({ where: { order: { id: orderId } } });
+    const openIds = payments
+      .filter((payment) => OPEN_BILL_STATUSES.includes(payment.status as OrderPaymentStatus))
+      .map((payment) => payment.id);
+
+    if (openIds.length) {
+      await repo.update(
+        { id: In(openIds), status: In(OPEN_BILL_STATUSES) },
+        {
+          status: OrderPaymentStatus.EXPIRED,
+          modifiedBy: actorUserId,
+          modifiedAt: new Date(),
+        },
+      );
+    }
+
+    const waitingVerificationCount = await repo.count({
+      where: {
+        order: { id: orderId },
+        status: OrderPaymentStatus.WAITING_VERIFICATION,
+      },
+    });
+    return { waitingVerificationCount };
+  }
+  //========================================================================================
+
   //=========================== SUBMIT / UPLOAD ULANG BUKTI PEMBAYARAN (customer) ======================================
   // Bukti lama TIDAK dihapus — setiap upload menjadi satu baris histori di order_payment_proofs
   // (lengkap dengan status & alasan tolak per percobaan). Cuma customer pemilik order yang boleh
@@ -222,6 +267,12 @@ export class OrderPaymentsService {
     const caller = await this.callerContextService.resolve(requestUserId);
     if (caller.customerProfileId === null || caller.customerProfileId !== payment.order.customer.id) {
       throw appForbidden('Anda tidak berhak mengubah pembayaran ini');
+    }
+    if (CLOSED_ORDER_STATUSES.includes(payment.order.status as OrderStatus)) {
+      throw appBadRequest(
+        AppErrorCode.ORDER_CLOSED,
+        'Pesanan ini sudah ditutup, bukti pembayaran tidak dapat dikirim lagi',
+      );
     }
     this.assertPaymentTransition(payment.status, OrderPaymentStatus.WAITING_VERIFICATION);
     assertValidUpload(file, { allowedMimeTypes: PAYMENT_PROOF_MIME_TYPES, label: 'Bukti pembayaran' });

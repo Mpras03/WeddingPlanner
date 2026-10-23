@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, ILike, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, ILike, In, Repository } from 'typeorm';
 import { Order } from './entities/order.entity';
 import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
 import { VendorProfile } from '../../master/vendor-profile/entities/vendor-profile.entity';
@@ -22,6 +22,7 @@ import { DisputeOrderDto } from './dto/dispute-order.dto';
 import { ResolveDisputeOrderDto } from './dto/resolve-dispute-order.dto';
 import {
   ACTIVE_ORDER_STATUSES,
+  CLOSED_ORDER_STATUSES,
   ORDER_STATUS_TRANSITIONS,
   OrderPaymentType,
   OrderStatus,
@@ -279,6 +280,12 @@ export class OrdersService {
   async confirm(id: string, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertVendorOwnership(order, requestUserId);
+    if (order.status === (OrderStatus.PENDING_PAYMENT as string)) {
+      throw appBadRequest(
+        AppErrorCode.INVALID_STATUS_TRANSITION,
+        'Pesanan belum bisa dikonfirmasi karena pembayaran DP/awal belum diverifikasi. Verifikasi bukti pembayaran terlebih dahulu.',
+      );
+    }
 
     await this.transitionStatus(order, OrderStatus.CONFIRMED, requestUserId, {
       confirmedAt: new Date(),
@@ -397,12 +404,47 @@ export class OrdersService {
   //========================================================================================
 
   //=========================== BATALKAN ORDER (customer) ======================================
+  // Tagihan yang belum dibayar ikut ditutup (EXPIRED) dalam transaksi yang sama. Kalau masih ada bukti
+  // transfer yang sedang diperiksa vendor, pembatalan ditolak dulu — uangnya mungkin sudah masuk,
+  // jadi tunggu hasil verifikasi. Pembayaran yang sudah PAID tidak otomatis di-refund.
   async cancel(id: string, dto: CancelOrderDto, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertCustomerOwnership(order, requestUserId);
+    this.assertTransition(order.status, OrderStatus.CANCELLED);
 
-    await this.transitionStatus(order, OrderStatus.CANCELLED, requestUserId, {
-      rejectReason: dto.reason ?? null,
+    const actorUserId = requestUserId !== null ? String(requestUserId) : null;
+    await this.dataSource.transaction(async (manager) => {
+      const { waitingVerificationCount } =
+        await this.orderPaymentsService.closeOpenPaymentsForOrder(order.id, actorUserId, manager);
+      if (waitingVerificationCount > 0) {
+        throw appConflict(
+          AppErrorCode.PAYMENT_IN_REVIEW,
+          'Bukti pembayaran sedang diperiksa vendor. Tunggu hasil verifikasi sebelum membatalkan pesanan.',
+        );
+      }
+
+      await this.transitionStatus(
+        order,
+        OrderStatus.CANCELLED,
+        requestUserId,
+        { rejectReason: dto.reason ?? null },
+        manager,
+      );
+    });
+
+    const paidAmount = await this.getPaidAmount(order.id);
+    const paidNote =
+      paidAmount > 0
+        ? ` Pembayaran yang sudah diterima: Rp${paidAmount.toLocaleString('id-ID')} — penyelesaian dana mengikuti kesepakatan dengan customer.`
+        : '';
+    await this.notificationsService.notify({
+      userId: order.vendor.user.id,
+      type: NotificationType.ORDER_CANCELLED_BY_CUSTOMER,
+      title: 'Pesanan dibatalkan customer',
+      message: `Customer membatalkan pesanan #${order.orderNumber}${dto.reason ? `: ${dto.reason}` : ''}.${paidNote}`,
+      referenceTable: 'orders',
+      referenceId: order.id,
+      actionUrl: NotificationActionUrl.vendorOrder(order.id),
     });
 
     return await this.findOne(order.id, requestUserId);
@@ -447,6 +489,12 @@ export class OrdersService {
   async createRemainingPayment(id: string, requestUserId: number | null) {
     const order = await this.getOrderOrThrow(id);
     await this.assertCustomerOwnership(order, requestUserId);
+    if (CLOSED_ORDER_STATUSES.includes(order.status as OrderStatus)) {
+      throw appBadRequest(
+        AppErrorCode.ORDER_CLOSED,
+        'Pesanan ini sudah ditutup, tagihan pelunasan tidak dapat dibuat',
+      );
+    }
 
     const vendorProfile = await this.vendorProfileRepository.findOne({
       where: { id: order.vendor.id },
@@ -537,10 +585,12 @@ export class OrdersService {
     to: OrderStatus,
     requestUserId: number | null,
     extra: Partial<Pick<Order, 'confirmedAt' | 'completedAt' | 'rejectReason'>> = {},
+    manager?: EntityManager,
   ): Promise<void> {
     this.assertTransition(order.status, to);
 
-    const result = await this.orderRepository.update(
+    const repo = manager ? manager.getRepository(Order) : this.orderRepository;
+    const result = await repo.update(
       { id: order.id, status: order.status },
       {
         ...extra,
@@ -598,11 +648,16 @@ export class OrdersService {
       .filter((payment) => payment.status === (OrderPaymentStatus.PAID as string))
       .reduce((sum, payment) => sum + payment.amount, 0);
 
+    // Order batal/ditolak tidak punya kewajiban bayar lagi — sisa tagihan tidak ditampilkan.
+    const isCancelled =
+      order.status === (OrderStatus.CANCELLED as string) ||
+      order.status === (OrderStatus.REJECTED_BY_VENDOR as string);
+
     return {
       ...order,
       payments,
       paidAmount,
-      outstandingAmount: Math.max(order.totalAmount - paidAmount, 0),
+      outstandingAmount: isCancelled ? 0 : Math.max(order.totalAmount - paidAmount, 0),
     };
   }
   //========================================================================================

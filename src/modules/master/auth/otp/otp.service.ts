@@ -89,7 +89,9 @@ export class OtpService {
   //=======================================================================
 
   //=========================== PASTIKAN OTP FORGOT PASSWORD SUDAH TERVERIFIKASI ===========================
-  async assertForgotPasswordVerified(email: string): Promise<{ userId: number; email: string }> {
+  async assertForgotPasswordVerified(
+    email: string,
+  ): Promise<{ userId: number; email: string; otpId: number }> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new BadRequestException('Email tidak ditemukan');
@@ -115,7 +117,25 @@ export class OtpService {
       );
     }
 
-    return { userId: user.id, email: user.email };
+    return { userId: user.id, email: user.email, otpId: Number(otp.id) };
+  }
+  //=======================================================================
+
+  //=========================== TUTUP SESI RESET PASSWORD (sekali pakai) ===========================
+  // Sesi reset = OTP forgot password yang verifiedAt-nya masih dalam OTP_RESET_SESSION_MINUTES.
+  // Setelah password berhasil diganti, verifiedAt dikosongkan supaya sesi yang sama tidak bisa
+  // dipakai mengganti password lagi. Update atomik (WHERE verified_at IS NOT NULL) mencegah dua
+  // request change-password bersamaan sama-sama lolos.
+  async consumeForgotPasswordSession(otpId: number): Promise<void> {
+    const result = await this.otpRepository.update(
+      { id: otpId, verifiedAt: Not(IsNull()) },
+      { verifiedAt: null as unknown as Date, modifiedAt: new Date() },
+    );
+    if (!result.affected) {
+      throw new BadRequestException(
+        'Sesi reset password sudah digunakan, silakan minta OTP baru',
+      );
+    }
   }
   //=======================================================================
 

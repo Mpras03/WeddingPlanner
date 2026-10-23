@@ -195,12 +195,24 @@ describe('OrderPaymentsService', () => {
       expect(attachmentService.create).not.toHaveBeenCalled();
     });
 
+    it('order sudah dibatalkan → 400 ORDER_CLOSED, file tidak diupload', async () => {
+      const payment = makePayment(OrderPaymentStatus.WAITING_PAYMENT);
+      payment.order.status = OrderStatus.CANCELLED;
+      orderPaymentRepository.findOne.mockResolvedValue(payment);
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+
+      await expect(service.submitProof('7', file, 4)).rejects.toMatchObject({
+        response: { statusCode: 400, code: 'ORDER_CLOSED' },
+      });
+      expect(attachmentService.create).not.toHaveBeenCalled();
+    });
+
     it('file lebih dari 5 MB → 400 FILE_TOO_LARGE', async () => {
       orderPaymentRepository.findOne.mockResolvedValue(
         makePayment(OrderPaymentStatus.WAITING_PAYMENT),
       );
       callerContextService.resolve.mockResolvedValue(CUSTOMER);
-      const bigFile = { ...file, size: 5 * 1024 * 1024 + 1 } as Express.Multer.File;
+      const bigFile: Express.Multer.File = { ...file, size: 5 * 1024 * 1024 + 1 };
 
       await expect(service.submitProof('7', bigFile, 4)).rejects.toMatchObject({
         response: { statusCode: 400, code: 'FILE_TOO_LARGE' },
@@ -371,6 +383,35 @@ describe('OrderPaymentsService', () => {
       expect(orderPaymentRepository.findAndCount).toHaveBeenCalledWith(
         expect.objectContaining({ where: [{ order: { vendor: { id: 1 } } }] }),
       );
+    });
+  });
+
+  describe('closeOpenPaymentsForOrder', () => {
+    it('tagihan belum dibayar → EXPIRED, PAID tidak disentuh, bukti yang sedang diperiksa dihitung', async () => {
+      const repo = {
+        find: jest.fn().mockResolvedValue([
+          { id: '1', status: OrderPaymentStatus.PAID },
+          { id: '2', status: OrderPaymentStatus.WAITING_PAYMENT },
+          { id: '3', status: OrderPaymentStatus.REJECTED },
+        ]),
+        update: jest.fn().mockResolvedValue({ affected: 2 }),
+        count: jest.fn().mockResolvedValue(0),
+      };
+      const txManager = { getRepository: jest.fn(() => repo) };
+
+      const result = await service.closeOpenPaymentsForOrder(
+        '50',
+        '4',
+        txManager as never,
+      );
+
+      const [criteria, values] = repo.update.mock.calls[0] as [
+        { id: { value: string[] } },
+        { status: OrderPaymentStatus },
+      ];
+      expect(criteria.id.value).toEqual(['2', '3']);
+      expect(values.status).toBe(OrderPaymentStatus.EXPIRED);
+      expect(result).toEqual({ waitingVerificationCount: 0 });
     });
   });
 });

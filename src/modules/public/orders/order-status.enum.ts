@@ -61,6 +61,13 @@ export const DATE_LOCKING_ORDER_STATUSES: OrderStatus[] = [
 // supaya slot tidak terkunci oleh checkout yang tidak pernah dibayar.
 export const PENDING_PAYMENT_HOLD_HOURS = 24;
 
+// Status order yang sudah ditutup — tidak boleh lagi menerima bukti transfer / tagihan baru.
+export const CLOSED_ORDER_STATUSES: OrderStatus[] = [
+  OrderStatus.COMPLETED,
+  OrderStatus.CANCELLED,
+  OrderStatus.REJECTED_BY_VENDOR,
+];
+
 // Status order yang dianggap "masih berjalan" (bukan terminal) — dipakai cek checkout ganda.
 export const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
   OrderStatus.PENDING_PAYMENT,
