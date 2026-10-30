@@ -448,7 +448,7 @@ export function ApiDeliverOrder() {
     ApiOperation({
       summary: 'Tandai Layanan Selesai Dikerjakan (vendor)',
       description:
-        'Vendor menandai layanan sudah selesai dikerjakan, menunggu konfirmasi customer (IN_PROGRESS → WAITING_CUSTOMER_CONFIRMATION).',
+        'Vendor menandai layanan sudah selesai dikerjakan, menunggu konfirmasi customer (IN_PROGRESS → WAITING_CUSTOMER_CONFIRMATION). Customer punya waktu 7 hari untuk konfirmasi; lewat dari itu sistem otomatis menyelesaikan order (batas waktunya ada di autoCompleteAt pada detail order).',
     }),
     ApiOkResponse({
       description: 'Berhasil menandai layanan selesai dikerjakan',
@@ -481,7 +481,7 @@ export function ApiCompleteOrder() {
     ApiOperation({
       summary: 'Selesaikan Order (customer mengonfirmasi)',
       description:
-        'Customer mengonfirmasi layanan diterima dengan baik (WAITING_CUSTOMER_CONFIRMATION → COMPLETED). Ditolak kalau masih ada sisa tagihan yang belum lunas.',
+        'Customer mengonfirmasi layanan diterima dengan baik (WAITING_CUSTOMER_CONFIRMATION → COMPLETED). Ditolak kalau masih ada sisa tagihan yang belum lunas. Bila customer tidak mengonfirmasi dalam 7 hari sejak vendor menandai selesai, order otomatis COMPLETED oleh sistem.',
     }),
     ApiOkResponse({
       description: 'Berhasil menyelesaikan order',

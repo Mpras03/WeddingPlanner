@@ -61,6 +61,10 @@ export const DATE_LOCKING_ORDER_STATUSES: OrderStatus[] = [
 // supaya slot tidak terkunci oleh checkout yang tidak pernah dibayar.
 export const PENDING_PAYMENT_HOLD_HOURS = 24;
 
+// Batas waktu customer mengonfirmasi layanan selesai, dihitung sejak vendor menandai selesai
+// (Order.deliveredAt). Lewat dari ini, order WAITING_CUSTOMER_CONFIRMATION otomatis COMPLETED.
+export const CUSTOMER_CONFIRMATION_DEADLINE_DAYS = 7;
+
 // Status order yang sudah ditutup — tidak boleh lagi menerima bukti transfer / tagihan baru.
 export const CLOSED_ORDER_STATUSES: OrderStatus[] = [
   OrderStatus.COMPLETED,

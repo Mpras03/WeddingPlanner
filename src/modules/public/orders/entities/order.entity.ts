@@ -91,6 +91,11 @@ export class Order {
   @Column({ name: 'confirmed_at', type: 'timestamp', nullable: true })
   confirmedAt: Date | null;
 
+  // Waktu vendor menandai layanan selesai (→ WAITING_CUSTOMER_CONFIRMATION). Jadi patokan batas
+  // waktu konfirmasi customer sebelum order otomatis diselesaikan (CUSTOMER_CONFIRMATION_DEADLINE_DAYS).
+  @Column({ name: 'delivered_at', type: 'timestamp', nullable: true })
+  deliveredAt: Date | null;
+
   @Column({ name: 'completed_at', type: 'timestamp', nullable: true })
   completedAt: Date | null;
 

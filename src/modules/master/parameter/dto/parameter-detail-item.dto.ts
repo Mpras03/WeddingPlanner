@@ -34,7 +34,6 @@ export class ParameterDetailItemDto {
   })
   @IsOptional()
   @IsString()
-  @MaxLength(200)
   description?: string;
 
   @ApiProperty({

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { OrdersService } from './orders.service';
 import { OrdersController } from './orders.controller';
+import { OrdersAutoCompleteScheduler } from './orders-auto-complete.scheduler';
 import { Order } from './entities/order.entity';
 import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
 import { VendorProfile } from '../../master/vendor-profile/entities/vendor-profile.entity';
@@ -26,7 +27,7 @@ import { CallerContextModule } from '../../../common/auth/caller-context.module'
     VendorProductsModule,
     CallerContextModule,
   ],
-  providers: [OrdersService],
+  providers: [OrdersService, OrdersAutoCompleteScheduler],
   controllers: [OrdersController],
   exports: [OrdersService],
 })

@@ -1,10 +1,18 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, ILike, In, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  ILike,
+  In,
+  LessThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { Order } from './entities/order.entity';
 import { CustomerProfile } from '../../master/customer-profile/entities/customer-profile.entity';
 import { VendorProfile } from '../../master/vendor-profile/entities/vendor-profile.entity';
@@ -23,6 +31,7 @@ import { ResolveDisputeOrderDto } from './dto/resolve-dispute-order.dto';
 import {
   ACTIVE_ORDER_STATUSES,
   CLOSED_ORDER_STATUSES,
+  CUSTOMER_CONFIRMATION_DEADLINE_DAYS,
   ORDER_STATUS_TRANSITIONS,
   OrderPaymentType,
   OrderStatus,
@@ -47,8 +56,13 @@ import {
   appForbidden,
 } from '../../../common/errors/app-error';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Jumlah order yang diproses per putaran auto-complete; sisanya diambil pada putaran berikutnya.
+const AUTO_COMPLETE_BATCH_SIZE = 100;
+
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
 
   constructor(
     @InjectRepository(Order)
@@ -354,13 +368,15 @@ export class OrdersService {
     const order = await this.getOrderOrThrow(id);
     await this.assertVendorOwnership(order, requestUserId);
 
-    await this.transitionStatus(order, OrderStatus.WAITING_CUSTOMER_CONFIRMATION, requestUserId);
+    await this.transitionStatus(order, OrderStatus.WAITING_CUSTOMER_CONFIRMATION, requestUserId, {
+      deliveredAt: new Date(),
+    });
 
     await this.notificationsService.notify({
       userId: order.customer.user.id,
       type: NotificationType.ORDER_DELIVERED,
       title: 'Layanan selesai, perlu konfirmasi',
-      message: `Vendor ${order.vendor.businessName} menyatakan pesanan #${order.orderNumber} sudah selesai. Mohon konfirmasi.`,
+      message: `Vendor ${order.vendor.businessName} menyatakan pesanan #${order.orderNumber} sudah selesai. Mohon konfirmasi dalam ${CUSTOMER_CONFIRMATION_DEADLINE_DAYS} hari, jika tidak pesanan akan otomatis diselesaikan.`,
       referenceTable: 'orders',
       referenceId: order.id,
       actionUrl: NotificationActionUrl.customerOrder(order.id),
@@ -400,6 +416,68 @@ export class OrdersService {
     });
 
     return await this.findOne(order.id, requestUserId);
+  }
+  //========================================================================================
+
+  //=========================== AUTO-SELESAI ORDER (sistem, dipanggil scheduler) ======================================
+  // Order WAITING_CUSTOMER_CONFIRMATION yang sudah lewat CUSTOMER_CONFIRMATION_DEADLINE_DAYS sejak
+  // vendor menandai selesai dianggap terkonfirmasi. Aturan pelunasan sama dengan complete() manual:
+  // order yang masih punya sisa tagihan dilewati (tetap menunggu) dan dicatat di log.
+  // Perubahan status atomik (transitionStatus), jadi aman bila ada dua instance atau customer
+  // menekan konfirmasi di saat yang sama — yang kalah cukup dilewati tanpa notifikasi ganda.
+  async autoCompleteOverdueOrders(now: Date = new Date()): Promise<number> {
+    const threshold = new Date(now.getTime() - CUSTOMER_CONFIRMATION_DEADLINE_DAYS * DAY_MS);
+    const overdueOrders = await this.orderRepository.find({
+      where: {
+        status: OrderStatus.WAITING_CUSTOMER_CONFIRMATION,
+        deliveredAt: LessThanOrEqual(threshold),
+      },
+      relations: { customer: { user: true }, vendor: { user: true } },
+      order: { deliveredAt: 'ASC' },
+      take: AUTO_COMPLETE_BATCH_SIZE,
+    });
+
+    let completedCount = 0;
+    for (const order of overdueOrders) {
+      try {
+        const paidAmount = await this.getPaidAmount(order.id);
+        if (paidAmount < order.totalAmount) {
+          this.logger.warn(
+            `Auto-complete order #${order.orderNumber} dilewati: masih ada sisa tagihan`,
+          );
+          continue;
+        }
+
+        await this.transitionStatus(order, OrderStatus.COMPLETED, null, {
+          completedAt: now,
+        });
+        completedCount++;
+
+        await this.notificationsService.notify({
+          userId: order.customer.user.id,
+          type: NotificationType.ORDER_AUTO_COMPLETED,
+          title: 'Pesanan otomatis diselesaikan',
+          message: `Pesanan #${order.orderNumber} otomatis dinyatakan selesai karena tidak ada konfirmasi dalam ${CUSTOMER_CONFIRMATION_DEADLINE_DAYS} hari.`,
+          referenceTable: 'orders',
+          referenceId: order.id,
+          actionUrl: NotificationActionUrl.customerOrder(order.id),
+        });
+        await this.notificationsService.notify({
+          userId: order.vendor.user.id,
+          type: NotificationType.ORDER_AUTO_COMPLETED,
+          title: 'Pesanan otomatis diselesaikan',
+          message: `Pesanan #${order.orderNumber} otomatis dinyatakan selesai karena customer tidak mengonfirmasi dalam ${CUSTOMER_CONFIRMATION_DEADLINE_DAYS} hari.`,
+          referenceTable: 'orders',
+          referenceId: order.id,
+          actionUrl: NotificationActionUrl.vendorOrder(order.id),
+        });
+      } catch (error: any) {
+        // Sudah diproses request lain / error sesaat — order lain tetap lanjut, dicoba lagi di putaran berikutnya.
+        this.logger.warn(`Auto-complete order #${order.orderNumber} dilewati: ${error.message}`);
+      }
+    }
+
+    return completedCount;
   }
   //========================================================================================
 
@@ -584,7 +662,7 @@ export class OrdersService {
     order: Order,
     to: OrderStatus,
     requestUserId: number | null,
-    extra: Partial<Pick<Order, 'confirmedAt' | 'completedAt' | 'rejectReason'>> = {},
+    extra: Partial<Pick<Order, 'confirmedAt' | 'deliveredAt' | 'completedAt' | 'rejectReason'>> = {},
     manager?: EntityManager,
   ): Promise<void> {
     this.assertTransition(order.status, to);
@@ -653,10 +731,17 @@ export class OrdersService {
       order.status === (OrderStatus.CANCELLED as string) ||
       order.status === (OrderStatus.REJECTED_BY_VENDOR as string);
 
+    // Batas konfirmasi customer — hanya relevan selama order menunggu konfirmasi (untuk countdown di FE).
+    const autoCompleteAt =
+      order.status === (OrderStatus.WAITING_CUSTOMER_CONFIRMATION as string) && order.deliveredAt
+        ? new Date(order.deliveredAt.getTime() + CUSTOMER_CONFIRMATION_DEADLINE_DAYS * DAY_MS)
+        : null;
+
     return {
       ...order,
       payments,
       paidAmount,
+      autoCompleteAt,
       outstandingAmount: isCancelled ? 0 : Math.max(order.totalAmount - paidAmount, 0),
     };
   }

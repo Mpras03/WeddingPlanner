@@ -22,7 +22,7 @@ export class ParameterDetail {
   @Column({ type: 'varchar', length: 200, nullable: true })
   code: string | null;
 
-  @Column({ type: 'varchar', length: 200, nullable: true })
+  @Column({ type: 'text', nullable: true })
   description: string | null;
 
   @Column({ type: 'int' })

@@ -59,6 +59,7 @@ describe('OrdersService', () => {
 
   const orderRepository = {
     findOne: jest.fn(),
+    find: jest.fn(),
     findAndCount: jest.fn(),
     update: jest.fn(),
   };
@@ -327,6 +328,132 @@ describe('OrdersService', () => {
         service.findAll({ customerId: 999 }, 4),
       ).rejects.toMatchObject({
         response: { statusCode: 403 },
+      });
+    });
+  });
+
+  describe('batas waktu konfirmasi customer (7 hari)', () => {
+    const NOW = new Date('2026-11-10T10:00:00Z');
+    const waiting = (overrides: Partial<Order> = {}) =>
+      makeOrder({
+        status: OrderStatus.WAITING_CUSTOMER_CONFIRMATION,
+        deliveredAt: new Date('2026-11-03T09:00:00Z'),
+        ...overrides,
+      });
+
+    it('vendor menandai selesai → deliveredAt tercatat', async () => {
+      orderRepository.findOne.mockResolvedValue(
+        makeOrder({ status: OrderStatus.IN_PROGRESS }),
+      );
+      callerContextService.resolve.mockResolvedValue(VENDOR);
+      orderRepository.update.mockResolvedValue({ affected: 1 });
+
+      await service.deliver('50', 3);
+
+      expect(orderRepository.update).toHaveBeenCalledWith(
+        { id: '50', status: OrderStatus.IN_PROGRESS },
+        expect.objectContaining({
+          status: OrderStatus.WAITING_CUSTOMER_CONFIRMATION,
+          deliveredAt: expect.any(Date),
+        }),
+      );
+    });
+
+    it('order lewat 7 hari & lunas → COMPLETED oleh sistem, customer & vendor dinotifikasi', async () => {
+      orderRepository.find.mockResolvedValue([waiting()]);
+      orderPaymentsService.findAllByOrder.mockResolvedValue([
+        { status: 'PAID', amount: 1000 },
+      ]);
+      orderRepository.update.mockResolvedValue({ affected: 1 });
+
+      const completed = await service.autoCompleteOverdueOrders(NOW);
+
+      expect(completed).toBe(1);
+      expect(orderRepository.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: OrderStatus.WAITING_CUSTOMER_CONFIRMATION,
+          }),
+        }),
+      );
+      expect(orderRepository.update).toHaveBeenCalledWith(
+        { id: '50', status: OrderStatus.WAITING_CUSTOMER_CONFIRMATION },
+        expect.objectContaining({
+          status: OrderStatus.COMPLETED,
+          completedAt: NOW,
+          modifiedBy: null,
+        }),
+      );
+      expect(notificationsService.notify).toHaveBeenCalledTimes(2);
+      expect(notificationsService.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 4,
+          type: 'ORDER_AUTO_COMPLETED',
+          actionUrl: '/customer/orders/50',
+        }),
+      );
+      expect(notificationsService.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 3,
+          actionUrl: '/vendor/orders/50',
+        }),
+      );
+    });
+
+    it('batas WHERE deliveredAt tepat 7 hari sebelum sekarang', async () => {
+      orderRepository.find.mockResolvedValue([]);
+
+      await service.autoCompleteOverdueOrders(NOW);
+
+      const { where } = orderRepository.find.mock.calls[0][0];
+      expect(where.deliveredAt.value).toEqual(
+        new Date('2026-11-03T10:00:00Z'),
+      );
+    });
+
+    it('masih ada sisa tagihan → dilewati, tidak diubah & tidak ada notifikasi', async () => {
+      orderRepository.find.mockResolvedValue([waiting()]);
+      orderPaymentsService.findAllByOrder.mockResolvedValue([
+        { status: 'PAID', amount: 400 },
+      ]);
+
+      await expect(service.autoCompleteOverdueOrders(NOW)).resolves.toBe(0);
+      expect(orderRepository.update).not.toHaveBeenCalled();
+      expect(notificationsService.notify).not.toHaveBeenCalled();
+    });
+
+    it('customer sudah konfirmasi lebih dulu (affected = 0) → dilewati tanpa notifikasi ganda, order lain tetap diproses', async () => {
+      orderRepository.find.mockResolvedValue([
+        waiting({ id: '50' }),
+        waiting({ id: '51', orderNumber: 'PYW-261003-BBBB' }),
+      ]);
+      orderPaymentsService.findAllByOrder.mockResolvedValue([
+        { status: 'PAID', amount: 1000 },
+      ]);
+      orderRepository.update
+        .mockResolvedValueOnce({ affected: 0 })
+        .mockResolvedValueOnce({ affected: 1 });
+
+      await expect(service.autoCompleteOverdueOrders(NOW)).resolves.toBe(1);
+      expect(notificationsService.notify).toHaveBeenCalledTimes(2);
+      expect(notificationsService.notify).toHaveBeenCalledWith(
+        expect.objectContaining({ referenceId: '51' }),
+      );
+    });
+
+    it('detail order menampilkan autoCompleteAt = deliveredAt + 7 hari hanya saat menunggu konfirmasi', async () => {
+      callerContextService.resolve.mockResolvedValue(CUSTOMER);
+
+      orderRepository.findOne.mockResolvedValue(waiting());
+      await expect(service.findOne('50', 4)).resolves.toMatchObject({
+        autoCompleteAt: new Date('2026-11-10T09:00:00Z'),
+      });
+
+      orderRepository.findOne.mockResolvedValue(
+        waiting({ status: OrderStatus.COMPLETED }),
+      );
+      await expect(service.findOne('50', 4)).resolves.toMatchObject({
+        autoCompleteAt: null,
       });
     });
   });

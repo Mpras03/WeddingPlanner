@@ -174,6 +174,32 @@ describe('OrderMessagesService', () => {
     });
   });
 
+  it('order REJECTED_BY_VENDOR → customer & vendor sama-sama 409 ORDER_CLOSED, canSend false', async () => {
+    orderRepository.findOne.mockResolvedValue(
+      makeOrder(OrderStatus.REJECTED_BY_VENDOR),
+    );
+    for (const [caller, userId] of [
+      [CUSTOMER, 4],
+      [VENDOR, 3],
+    ] as const) {
+      callerContextService.resolve.mockResolvedValue(caller);
+      await expect(
+        service.create('50', { message: 'x' }, [image], userId),
+      ).rejects.toMatchObject({
+        response: { statusCode: 409, code: 'ORDER_CLOSED' },
+      });
+    }
+    expect(orderMessageRepository.save).not.toHaveBeenCalled();
+    expect(attachmentService.create).not.toHaveBeenCalled();
+
+    callerContextService.resolve.mockResolvedValue(CUSTOMER);
+    orderMessageRepository.find.mockResolvedValue([]);
+    orderMessageRepository.count.mockResolvedValue(0);
+    await expect(service.findAll('50', {}, 4)).resolves.toMatchObject({
+      canSend: false,
+    });
+  });
+
   it('admin boleh membaca, tapi hanya boleh mengirim saat order DISPUTED', async () => {
     callerContextService.resolve.mockResolvedValue(ADMIN);
     orderMessageRepository.find.mockResolvedValue([]);

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RolesModule } from './modules/master/roles/roles.module';
 import { UsersModule } from './modules/master/users/users.module';
@@ -30,6 +31,8 @@ import { DashboardModule } from './modules/public/dashboard/dashboard.module';
       isGlobal: true,
       envFilePath: '.env',
     }),
+
+    ScheduleModule.forRoot(),
 
     TypeOrmModule.forRoot({
       type: 'postgres',
