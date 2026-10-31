@@ -10,6 +10,7 @@ import { CryptographyModule } from './modules/master/cryptography/cryptography.m
 import { CustomerProfileModule } from './modules/master/customer-profile/customer-profile.module';
 import { VendorProfileModule } from './modules/master/vendor-profile/vendor-profile.module';
 import { RegisterModule } from './modules/master/register/register.module';
+import { TermsModule } from './modules/master/terms/terms.module';
 import { AttachmentModule } from './modules/master/attachment/attachment.module';
 import { ParameterModule } from './modules/master/parameter/parameter.module';
 import { ContactsModule } from './modules/master/contacts/contacts.module';
@@ -60,6 +61,8 @@ import { DashboardModule } from './modules/public/dashboard/dashboard.module';
     VendorProfileModule,
 
     RegisterModule,
+
+    TermsModule,
 
     AttachmentModule,
 

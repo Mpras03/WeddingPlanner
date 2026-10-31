@@ -13,7 +13,8 @@ export function ApiRegisterCustomer() {
   return applyDecorators(
     ApiOperation({
       summary: 'Register sebagai Customer',
-      description: 'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt',
+      description: 'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt. ' +
+        'termsVersionId diambil dari GET /terms/active/:type; bila versi tersebut sudah tidak aktif, response 409 dengan code TERMS_OUTDATED.',
     }),
     ApiBody({
       type: RegisterCustomerDto,
@@ -26,6 +27,8 @@ export function ApiRegisterCustomer() {
             phoneNumber: '081234567890',
             password: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
             confirmPassword: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
+            acceptedTerms: true,
+            termsVersionId: 1,
           },
         },
       },
@@ -79,7 +82,8 @@ export function ApiRegisterVendor() {
   return applyDecorators(
     ApiOperation({
       summary: 'Register sebagai Vendor',
-      description: 'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt',
+      description: 'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt. ' +
+        'termsVersionId diambil dari GET /terms/active/:type; bila versi tersebut sudah tidak aktif, response 409 dengan code TERMS_OUTDATED.',
     }),
     ApiBody({
       type: RegisterVendorDto,
@@ -94,6 +98,8 @@ export function ApiRegisterVendor() {
             businessAddress: 'Jl. Sudirman No. 45, Jakarta',
             password: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
             confirmPassword: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
+            acceptedTerms: true,
+            termsVersionId: 1,
           },
         },
       },

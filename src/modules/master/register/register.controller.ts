@@ -1,10 +1,12 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { RegisterService } from './register.service';
 import { RegisterCustomerDto } from './dto/register-customer.dto';
 import { RegisterVendorDto } from './dto/register-vendor.dto';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import { ApiRegisterCustomer, ApiRegisterVendor } from './decorators/register-swagger.decorator';
+import { getRequestMeta } from '../terms/request-meta';
 
 @ApiTags('Register')
 @Controller('register')
@@ -20,8 +22,9 @@ export class RegisterController {
   @ApiRegisterCustomer()
   registerCustomer(
     @Body() dto: RegisterCustomerDto,
+    @Req() request: Request,
   ) {
-    return this.registerService.registerCustomer(dto);
+    return this.registerService.registerCustomer(dto, getRequestMeta(request));
   }
 
   @Post('vendor')
@@ -30,8 +33,9 @@ export class RegisterController {
   @ApiRegisterVendor()
   registerVendor(
     @Body() dto: RegisterVendorDto,
+    @Req() request: Request,
   ) {
-    return this.registerService.registerVendor(dto);
+    return this.registerService.registerVendor(dto, getRequestMeta(request));
   }
 
 }

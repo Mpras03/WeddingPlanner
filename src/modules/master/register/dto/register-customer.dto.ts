@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { Equals, IsEmail, IsInt, IsNotEmpty, IsPositive, IsString } from 'class-validator';
 
 export class RegisterCustomerDto {
 
@@ -43,5 +43,21 @@ export class RegisterCustomerDto {
   @IsString()
   @IsNotEmpty()
   confirmPassword: string;
+
+  @ApiProperty({
+    description: 'Wajib true — user mencentang persetujuan syarat dan ketentuan',
+    example: true,
+  })
+  @Equals(true, { message: 'Anda wajib menyetujui syarat dan ketentuan' })
+  acceptedTerms: boolean;
+
+  @ApiProperty({
+    description: 'id S&K aktif dari GET /terms/active/:type yang ditampilkan ke user',
+    example: 1,
+  })
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  termsVersionId: number;
 
 }

@@ -11,6 +11,9 @@ import { OtpService } from '../auth/otp/otp.service';
 import { OtpPurpose } from '../auth/otp/otp-purpose.enum';
 import { RegisterCustomerDto } from './dto/register-customer.dto';
 import { RegisterVendorDto } from './dto/register-vendor.dto';
+import { TermsService } from '../terms/terms.service';
+import { TermsType } from '../terms/terms-type.enum';
+import { RequestMeta } from '../terms/request-meta';
 
 const ROLE_ID_CUSTOMER = 2;
 const ROLE_ID_VENDOR = 3;
@@ -27,10 +30,11 @@ export class RegisterService {
     private readonly dataSource: DataSource,
     private readonly cryptographyService: CryptographyService,
     private readonly otpService: OtpService,
+    private readonly termsService: TermsService,
   ) {}
 
   //=========================== REGISTER CUSTOMER ======================================
-  async registerCustomer(dto: RegisterCustomerDto) {
+  async registerCustomer(dto: RegisterCustomerDto, meta: RequestMeta) {
 
     const plainPassword = this.decryptPassword(dto.password);
     const plainConfirmPassword = this.decryptPassword(dto.confirmPassword);
@@ -78,6 +82,9 @@ export class RegisterService {
       });
       const savedProfile = await manager.getRepository(CustomerProfile).save(profile);
 
+      // 4. catat persetujuan S&K — satu transaksi dengan pembuatan akun, jadi tidak ada user tanpa bukti persetujuan
+      await this.termsService.recordAcceptance(manager, savedUser.id, TermsType.CUSTOMER, dto.termsVersionId, meta);
+
       return {
         user: {
           id: savedUser.id,
@@ -95,7 +102,7 @@ export class RegisterService {
   //========================================================================================
 
   //=========================== REGISTER VENDOR ======================================
-  async registerVendor(dto: RegisterVendorDto) {
+  async registerVendor(dto: RegisterVendorDto, meta: RequestMeta) {
 
     const plainPassword = this.decryptPassword(dto.password);
     const plainConfirmPassword = this.decryptPassword(dto.confirmPassword);
@@ -148,6 +155,9 @@ export class RegisterService {
         createdAt: new Date(),
       });
       const savedProfile = await manager.getRepository(VendorProfile).save(profile);
+
+      // 4. catat persetujuan S&K — satu transaksi dengan pembuatan akun, jadi tidak ada user tanpa bukti persetujuan
+      await this.termsService.recordAcceptance(manager, savedUser.id, TermsType.VENDOR, dto.termsVersionId, meta);
 
       return {
         user: {
