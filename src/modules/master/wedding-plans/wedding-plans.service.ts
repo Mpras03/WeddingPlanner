@@ -7,7 +7,6 @@ import { UpsertWeddingPlanDto } from './dto/upsert-wedding-plan.dto';
 
 @Injectable()
 export class WeddingPlansService {
-
   constructor(
     @InjectRepository(WeddingPlan)
     private readonly weddingPlanRepository: Repository<WeddingPlan>,
@@ -75,7 +74,9 @@ export class WeddingPlansService {
   }
   //========================================================================================
 
-  private async getCustomerOrThrow(requestUserId: number | null): Promise<CustomerProfile> {
+  private async getCustomerOrThrow(
+    requestUserId: number | null,
+  ): Promise<CustomerProfile> {
     if (requestUserId === null) {
       throw new NotFoundException('Customer profile not found for this user');
     }
@@ -89,5 +90,4 @@ export class WeddingPlansService {
 
     return customer;
   }
-
 }

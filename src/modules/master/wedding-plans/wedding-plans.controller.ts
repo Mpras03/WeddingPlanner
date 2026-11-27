@@ -15,30 +15,21 @@ import {
 @UseGuards(JwtAuthGuard)
 @Controller('wedding-plans')
 export class WeddingPlansController {
-
-  constructor(
-    private readonly weddingPlansService: WeddingPlansService,
-  ) {}
+  constructor(private readonly weddingPlansService: WeddingPlansService) {}
 
   @Get()
-  @ResponseMessage("Success Get My Wedding Plan")
+  @ResponseMessage('Success Get My Wedding Plan')
   @ApiFindMyWeddingPlan()
-  findMine(
-    @Req() request: Request,
-  ) {
+  findMine(@Req() request: Request) {
     const user = request.user as any;
     return this.weddingPlansService.findMine(user?.userId ?? null);
   }
 
   @Put()
-  @ResponseMessage("Success Save My Wedding Plan")
+  @ResponseMessage('Success Save My Wedding Plan')
   @ApiUpsertMyWeddingPlan()
-  upsertMine(
-    @Body() dto: UpsertWeddingPlanDto,
-    @Req() request: Request,
-  ) {
+  upsertMine(@Body() dto: UpsertWeddingPlanDto, @Req() request: Request) {
     const user = request.user as any;
     return this.weddingPlansService.upsertMine(dto, user?.userId ?? null);
   }
-
 }

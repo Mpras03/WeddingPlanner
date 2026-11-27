@@ -4,7 +4,6 @@ import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
 // Baris boleh dihapus setelah expired_at lewat karena token tersebut sudah ditolak oleh pengecekan exp.
 @Entity({ name: 'revoked_tokens', schema: 'master' })
 export class RevokedToken {
-
   @PrimaryColumn({
     length: 36,
   })

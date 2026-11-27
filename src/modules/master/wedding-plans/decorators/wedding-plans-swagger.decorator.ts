@@ -1,5 +1,9 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiOperation, ApiOkResponse, ApiNotFoundResponse } from '@nestjs/swagger';
+import {
+  ApiOperation,
+  ApiOkResponse,
+  ApiNotFoundResponse,
+} from '@nestjs/swagger';
 
 const sampleWeddingPlan = {
   id: 1,
@@ -61,7 +65,10 @@ export function ApiUpsertMyWeddingPlan() {
         example: {
           statusCode: 200,
           message: 'Success Save My Wedding Plan',
-          data: { ...sampleWeddingPlan, modifiedAt: '2026-08-02T09:00:00.000Z' },
+          data: {
+            ...sampleWeddingPlan,
+            modifiedAt: '2026-08-02T09:00:00.000Z',
+          },
         },
       },
     }),

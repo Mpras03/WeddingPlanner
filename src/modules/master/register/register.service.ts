@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { User } from '../users/entities/user.entity';
@@ -6,7 +11,10 @@ import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../user-roles/entities/user-role.entity';
 import { CustomerProfile } from '../customer-profile/entities/customer-profile.entity';
 import { VendorProfile } from '../vendor-profile/entities/vendor-profile.entity';
-import { CryptographyService } from '../cryptography/cryptography.service';
+import {
+  PasswordRecord,
+  PasswordService,
+} from '../cryptography/password.service';
 import { OtpService } from '../auth/otp/otp.service';
 import { OtpPurpose } from '../auth/otp/otp-purpose.enum';
 import { RegisterCustomerDto } from './dto/register-customer.dto';
@@ -18,9 +26,6 @@ import { RequestMeta } from '../terms/request-meta';
 const ROLE_ID_CUSTOMER = 2;
 const ROLE_ID_VENDOR = 3;
 
-// minimal 8 karakter, minimal 1 huruf besar, minimal 1 angka, minimal 1 simbol
-const PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
-
 @Injectable()
 export class RegisterService {
   private readonly logger = new Logger(RegisterService.name);
@@ -28,23 +33,24 @@ export class RegisterService {
   constructor(
     @InjectDataSource()
     private readonly dataSource: DataSource,
-    private readonly cryptographyService: CryptographyService,
+    private readonly passwordService: PasswordService,
     private readonly otpService: OtpService,
     private readonly termsService: TermsService,
   ) {}
 
   //=========================== REGISTER CUSTOMER ======================================
   async registerCustomer(dto: RegisterCustomerDto, meta: RequestMeta) {
-
-    const plainPassword = this.decryptPassword(dto.password);
-    const plainConfirmPassword = this.decryptPassword(dto.confirmPassword);
-
-    this.validatePasswordMatch(plainPassword, plainConfirmPassword);
-    this.validatePasswordStrength(plainPassword);
+    const passwordRecord = await this.preparePassword(
+      dto.password,
+      dto.confirmPassword,
+    );
 
     const result = await this.dataSource.transaction(async (manager) => {
-
-      await this.ensureEmailAndPhoneAvailable(manager, dto.email, dto.phoneNumber);
+      await this.ensureEmailAndPhoneAvailable(
+        manager,
+        dto.email,
+        dto.phoneNumber,
+      );
 
       // 1. buat user
       const userRepo = manager.getRepository(User);
@@ -52,7 +58,9 @@ export class RegisterService {
         fullname: dto.fullname,
         email: dto.email.toLowerCase(),
         phoneNumber: dto.phoneNumber,
-        passwordHash: dto.password, // cipherText asli, tidak perlu di-encrypt ulang
+        passwordHash: passwordRecord.passwordHash,
+        passwordEncrypted: passwordRecord.passwordEncrypted,
+        passwordChangedAt: new Date(),
         active: true,
         createdAt: new Date(),
       });
@@ -80,10 +88,18 @@ export class RegisterService {
         fullName: dto.fullname,
         createdAt: new Date(),
       });
-      const savedProfile = await manager.getRepository(CustomerProfile).save(profile);
+      const savedProfile = await manager
+        .getRepository(CustomerProfile)
+        .save(profile);
 
       // 4. catat persetujuan S&K — satu transaksi dengan pembuatan akun, jadi tidak ada user tanpa bukti persetujuan
-      await this.termsService.recordAcceptance(manager, savedUser.id, TermsType.CUSTOMER, dto.termsVersionId, meta);
+      await this.termsService.recordAcceptance(
+        manager,
+        savedUser.id,
+        TermsType.CUSTOMER,
+        dto.termsVersionId,
+        meta,
+      );
 
       return {
         user: {
@@ -103,16 +119,17 @@ export class RegisterService {
 
   //=========================== REGISTER VENDOR ======================================
   async registerVendor(dto: RegisterVendorDto, meta: RequestMeta) {
-
-    const plainPassword = this.decryptPassword(dto.password);
-    const plainConfirmPassword = this.decryptPassword(dto.confirmPassword);
-
-    this.validatePasswordMatch(plainPassword, plainConfirmPassword);
-    this.validatePasswordStrength(plainPassword);
+    const passwordRecord = await this.preparePassword(
+      dto.password,
+      dto.confirmPassword,
+    );
 
     const result = await this.dataSource.transaction(async (manager) => {
-
-      await this.ensureEmailAndPhoneAvailable(manager, dto.email, dto.businessPhone);
+      await this.ensureEmailAndPhoneAvailable(
+        manager,
+        dto.email,
+        dto.businessPhone,
+      );
 
       // 1. buat user
       const userRepo = manager.getRepository(User);
@@ -120,7 +137,9 @@ export class RegisterService {
         fullname: dto.ownerName,
         email: dto.email.toLowerCase(),
         phoneNumber: dto.businessPhone,
-        passwordHash: dto.password, // cipherText asli, tidak perlu di-encrypt ulang
+        passwordHash: passwordRecord.passwordHash,
+        passwordEncrypted: passwordRecord.passwordEncrypted,
+        passwordChangedAt: new Date(),
         active: true,
         createdAt: new Date(),
       });
@@ -154,10 +173,18 @@ export class RegisterService {
         active: true,
         createdAt: new Date(),
       });
-      const savedProfile = await manager.getRepository(VendorProfile).save(profile);
+      const savedProfile = await manager
+        .getRepository(VendorProfile)
+        .save(profile);
 
       // 4. catat persetujuan S&K — satu transaksi dengan pembuatan akun, jadi tidak ada user tanpa bukti persetujuan
-      await this.termsService.recordAcceptance(manager, savedUser.id, TermsType.VENDOR, dto.termsVersionId, meta);
+      await this.termsService.recordAcceptance(
+        manager,
+        savedUser.id,
+        TermsType.VENDOR,
+        dto.termsVersionId,
+        meta,
+      );
 
       return {
         user: {
@@ -176,41 +203,36 @@ export class RegisterService {
   //========================================================================================
 
   //============================ HELPER: KIRIM OTP VERIFIKASI EMAIL SETELAH REGISTER ==============================
-  private async sendRegistrationOtp(userId: number, email: string): Promise<void> {
+  private async sendRegistrationOtp(
+    userId: number,
+    email: string,
+  ): Promise<void> {
     try {
       await this.otpService.sendOtp(userId, email, OtpPurpose.REGISTER);
     } catch (error: any) {
       // Kegagalan kirim OTP tidak boleh membatalkan registrasi yang sudah berhasil
-      this.logger.warn(`Gagal membuat/mengirim OTP registrasi untuk user ${userId}: ${error.message}`);
-    }
-  }
-  //========================================================================================
-
-  //============================ HELPER: DECRYPT PASSWORD DARI FRONTEND ==============================
-  private decryptPassword(cipherText: string): string {
-    try {
-      return this.cryptographyService.decrypt(cipherText);
-    } catch {
-      throw new BadRequestException('Format password tidak valid');
-    }
-  }
-  //========================================================================================
-
-  //============================ HELPER: VALIDASI PASSWORD SAMA DENGAN KONFIRMASI ==============================
-  private validatePasswordMatch(password: string, confirmPassword: string): void {
-    if (password !== confirmPassword) {
-      throw new BadRequestException('Password dan konfirmasi password tidak sama');
-    }
-  }
-  //========================================================================================
-
-  //============================ HELPER: VALIDASI KEKUATAN PASSWORD ==============================
-  private validatePasswordStrength(password: string): void {
-    if (!PASSWORD_REGEX.test(password)) {
-      throw new BadRequestException(
-        'Password minimal 8 karakter dan harus mengandung minimal 1 huruf besar, 1 angka, dan 1 simbol',
+      this.logger.warn(
+        `Gagal membuat/mengirim OTP registrasi untuk user ${userId}: ${error.message}`,
       );
     }
+  }
+  //========================================================================================
+
+  //============================ HELPER: DECRYPT, VALIDASI, & HASH PASSWORD DARI FRONTEND ==============================
+  // cipherText (transport) -> plaintext -> cek kecocokan & kekuatan -> bcrypt + escrow RSA.
+  // Dijalankan sebelum transaksi supaya hashing (lambat, ~250 ms) tidak menahan koneksi database.
+  private async preparePassword(
+    cipherText: string,
+    confirmCipherText: string,
+  ): Promise<PasswordRecord> {
+    const plainPassword = this.passwordService.decryptTransport(cipherText);
+    const plainConfirmPassword =
+      this.passwordService.decryptTransport(confirmCipherText);
+
+    this.passwordService.assertMatch(plainPassword, plainConfirmPassword);
+    this.passwordService.assertStrength(plainPassword);
+
+    return await this.passwordService.hashForStorage(plainPassword);
   }
   //========================================================================================
 
@@ -220,7 +242,6 @@ export class RegisterService {
     email: string,
     phoneNumber: string,
   ): Promise<void> {
-
     const userRepo = manager.getRepository(User);
 
     const existingEmail = await userRepo.findOne({
@@ -238,5 +259,4 @@ export class RegisterService {
     }
   }
   //========================================================================================
-
 }

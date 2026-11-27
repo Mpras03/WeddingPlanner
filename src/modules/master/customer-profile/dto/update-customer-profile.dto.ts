@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -51,6 +52,7 @@ export class UpdateCustomerProfileDto {
   @ApiPropertyOptional({ example: 'Jl. Merdeka No. 10' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   address?: string;
 
   @ApiPropertyOptional({ example: 'Jakarta' })
@@ -98,6 +100,7 @@ export class UpdateCustomerProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   weddingLocation?: string;
 
   @ApiPropertyOptional({
@@ -105,6 +108,7 @@ export class UpdateCustomerProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   weddingTheme?: string;
 
   @ApiPropertyOptional({ example: 250 })
@@ -137,6 +141,8 @@ export class UpdateCustomerProfileDto {
   @Transform(parseIfJsonString)
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(50)
+  @MaxLength(100, { each: true })
   neededVendorCategories?: string[];
 
   @ApiPropertyOptional({ example: 250000000 })
@@ -167,6 +173,8 @@ export class UpdateCustomerProfileDto {
   @Transform(parseIfJsonString)
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(50)
+  @MaxLength(100, { each: true })
   budgetPriorities?: string[];
 
   @ApiPropertyOptional({

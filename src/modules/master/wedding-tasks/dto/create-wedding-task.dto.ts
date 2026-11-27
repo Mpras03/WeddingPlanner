@@ -31,7 +31,8 @@ export class WeddingTaskSubtaskItemDto {
 
 export class CreateWeddingTaskDto {
   @ApiPropertyOptional({
-    description: 'Id order in-platform yang terkait dengan tugas ini (opsional)',
+    description:
+      'Id order in-platform yang terkait dengan tugas ini (opsional)',
     example: 1,
   })
   @IsOptional()
@@ -45,17 +46,22 @@ export class CreateWeddingTaskDto {
   @MaxLength(200)
   title: string;
 
-  @ApiProperty({ enum: WeddingTaskCategory, example: WeddingTaskCategory.VENUE })
+  @ApiProperty({
+    enum: WeddingTaskCategory,
+    example: WeddingTaskCategory.VENUE,
+  })
   @IsIn(Object.values(WeddingTaskCategory))
   category: WeddingTaskCategory;
 
   @ApiPropertyOptional({ description: 'Teks panduan pengerjaan tugas' })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   guide?: string;
 
   @ApiPropertyOptional({
-    description: 'Offset hari dari tanggal pernikahan untuk hitung jatuh tempo otomatis (boleh negatif untuk setelah acara)',
+    description:
+      'Offset hari dari tanggal pernikahan untuk hitung jatuh tempo otomatis (boleh negatif untuk setelah acara)',
     example: 90,
   })
   @IsOptional()
@@ -69,7 +75,8 @@ export class CreateWeddingTaskDto {
   dueDate?: string;
 
   @ApiPropertyOptional({
-    description: 'True kalau dueDate di-set manual (mencegah reschedule otomatis)',
+    description:
+      'True kalau dueDate di-set manual (mencegah reschedule otomatis)',
     example: false,
     default: false,
   })
@@ -100,6 +107,7 @@ export class CreateWeddingTaskDto {
   @ApiPropertyOptional({ description: 'Catatan bebas' })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 
   @ApiPropertyOptional({

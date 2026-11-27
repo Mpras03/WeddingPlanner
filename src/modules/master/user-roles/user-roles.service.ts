@@ -1,4 +1,8 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, Repository } from 'typeorm';
 import { UserRole } from './entities/user-role.entity';
@@ -10,9 +14,7 @@ import { FindAllUserRolesDto } from './dto/find-all-user-roles.dto';
 
 @Injectable()
 export class UserRolesService {
-
-    constructor(
-
+  constructor(
     @InjectRepository(UserRole)
     private readonly userRoleRepository: Repository<UserRole>,
 
@@ -21,7 +23,6 @@ export class UserRolesService {
 
     @InjectRepository(Role)
     private readonly roleRepository: Repository<Role>,
-
   ) {}
 
   //=========================== GET ALL USER ROLES (PAGINATION) ======================================
@@ -69,7 +70,6 @@ export class UserRolesService {
 
   //=========================== CREATE USER ROLE ======================================
   async create(userId: number, dto: CreateUserRoleDto) {
-
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });
@@ -124,7 +124,6 @@ export class UserRolesService {
 
   //============================ FIND ROLE BY USER =========================================
   async findRolesByUser(userId: number) {
-
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });
@@ -159,7 +158,6 @@ export class UserRolesService {
 
   //============================ UPDATE USER ROLE =========================================
   async update(id: number, dto: UpdateUserRoleDto) {
-
     const userRole = await this.userRoleRepository.findOne({
       where: { id },
       relations: {
@@ -259,7 +257,10 @@ export class UserRolesService {
   //========================================================================================
 
   //============================ HELPER: UNSET PRIMARY ROLE LAIN MILIK USER YANG SAMA =========================================
-  private async unsetOtherPrimaryRoles(userId: number, excludeUserRoleId?: number): Promise<void> {
+  private async unsetOtherPrimaryRoles(
+    userId: number,
+    excludeUserRoleId?: number,
+  ): Promise<void> {
     const primaryRoles = await this.userRoleRepository.find({
       where: {
         user: { id: userId },
@@ -267,7 +268,9 @@ export class UserRolesService {
       },
     });
 
-    const toUnset = primaryRoles.filter((item) => item.id !== excludeUserRoleId);
+    const toUnset = primaryRoles.filter(
+      (item) => item.id !== excludeUserRoleId,
+    );
     if (toUnset.length === 0) {
       return;
     }
@@ -281,5 +284,4 @@ export class UserRolesService {
     await this.userRoleRepository.save(toUnset);
   }
   //========================================================================================
-
 }

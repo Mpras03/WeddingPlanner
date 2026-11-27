@@ -13,7 +13,8 @@ const sampleNotification = {
   user: { id: 5 },
   type: NotificationType.ORDER_CONFIRMED,
   title: 'Pesanan dikonfirmasi',
-  message: 'Vendor Kencana Wedding Organizer telah mengonfirmasi pesanan Anda #PYW-260601-A1B2',
+  message:
+    'Vendor Kencana Wedding Organizer telah mengonfirmasi pesanan Anda #PYW-260601-A1B2',
   referenceTable: 'orders',
   referenceId: '1',
   actionUrl: '/customer/orders/1',
@@ -81,7 +82,11 @@ export function ApiMarkNotificationAsRead() {
         example: {
           statusCode: 200,
           message: 'Success Mark Notification As Read',
-          data: { ...sampleNotification, isRead: true, readAt: '2026-08-02T12:00:00.000Z' },
+          data: {
+            ...sampleNotification,
+            isRead: true,
+            readAt: '2026-08-02T12:00:00.000Z',
+          },
         },
       },
     }),
@@ -98,7 +103,11 @@ export function ApiMarkNotificationAsRead() {
     ApiNotFoundResponse({
       description: 'Notification tidak ditemukan',
       schema: {
-        example: { statusCode: 404, message: 'Notification not found', error: 'Not Found' },
+        example: {
+          statusCode: 404,
+          message: 'Notification not found',
+          error: 'Not Found',
+        },
       },
     }),
   );
@@ -106,7 +115,9 @@ export function ApiMarkNotificationAsRead() {
 
 export function ApiMarkAllNotificationsAsRead() {
   return applyDecorators(
-    ApiOperation({ summary: 'Tandai Semua Notifikasi Milik Sendiri Sudah Dibaca' }),
+    ApiOperation({
+      summary: 'Tandai Semua Notifikasi Milik Sendiri Sudah Dibaca',
+    }),
     ApiOkResponse({
       description: 'Berhasil menandai seluruh notifikasi yang belum dibaca',
       schema: {

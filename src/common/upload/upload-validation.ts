@@ -4,6 +4,27 @@ import { appBadRequest, AppErrorCode } from '../errors/app-error';
 // baik saat FE menolak duluan maupun saat request langsung ke API.
 export const MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024;
 
+// Batas di level multer — dipasang di SETIAP FileInterceptor/FileFieldsInterceptor supaya file yang terlalu
+// besar / terlalu banyak ditolak saat streaming (413/400) dan tidak pernah di-buffer penuh di memori.
+// fieldSize/fields membatasi part teks (mis. JSON verificationDocuments, deskripsi).
+export function uploadLimits(maxFiles: number) {
+  return {
+    fileSize: MAX_UPLOAD_SIZE_BYTES,
+    files: maxFiles,
+    fields: 60,
+    fieldSize: 256 * 1024,
+    parts: maxFiles + 60,
+  };
+}
+
+// Ekstensi file tersimpan diturunkan dari mimetype yang sudah divalidasi (bukan dari originalname klien).
+export const MIME_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'application/pdf': '.pdf',
+};
+
 export const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const IMAGE_OR_PDF_MIME_TYPES = [...IMAGE_MIME_TYPES, 'application/pdf'];
 export const PAYMENT_PROOF_MIME_TYPES = [

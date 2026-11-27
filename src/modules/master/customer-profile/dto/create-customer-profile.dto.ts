@@ -6,11 +6,11 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
 } from 'class-validator';
 
 export class CreateCustomerProfileDto {
-
   @ApiProperty({
     description: 'Id user pemilik profile ini',
     example: 1,
@@ -47,6 +47,8 @@ export class CreateCustomerProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2048)
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   avatarUrl?: string;
 
   @ApiPropertyOptional({
@@ -54,6 +56,7 @@ export class CreateCustomerProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   address?: string;
 
   @ApiPropertyOptional({
@@ -87,5 +90,4 @@ export class CreateCustomerProfileDto {
   @IsOptional()
   @IsInt()
   status?: number;
-
 }

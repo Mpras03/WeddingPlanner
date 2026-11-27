@@ -14,31 +14,34 @@ import { OtpService } from './otp/otp.service';
 import { MailService } from './mail/mail.service';
 import { RevokedToken } from './entities/revoked-token.entity';
 import { TokenRevocationService } from './token/token-revocation.service';
+import { PasswordResetTokenService } from './token/password-reset-token.service';
 
 @Module({
   imports: [
     UsersModule,
     CryptographyModule,
     PassportModule,
-    TypeOrmModule.forFeature([
-        UserRole,
-        Otp,
-        RevokedToken,
-    ]),
+    TypeOrmModule.forFeature([UserRole, Otp, RevokedToken]),
     JwtModule.registerAsync({
       inject: [ConfigService],
-      useFactory: (
-        configService: ConfigService,
-      ): JwtModuleOptions => ({
+      useFactory: (configService: ConfigService): JwtModuleOptions => ({
         secret: configService.getOrThrow<string>('JWT_SECRET'),
         signOptions: {
+          algorithm: 'HS256',
           expiresIn: configService.getOrThrow<string>('JWT_EXPIRES_IN') as any,
         },
       }),
-    })
+    }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, OtpService, MailService, TokenRevocationService],
+  providers: [
+    AuthService,
+    JwtStrategy,
+    OtpService,
+    MailService,
+    TokenRevocationService,
+    PasswordResetTokenService,
+  ],
   exports: [OtpService],
 })
 export class AuthModule {}

@@ -21,6 +21,7 @@ import { CreateOrderMessageDto } from './dto/create-order-message.dto';
 import { FindAllOrderMessageDto } from './dto/find-all-order-message.dto';
 import { ORDER_MESSAGE_MAX_IMAGES } from './order-message.enum';
 import { JwtAuthGuard } from '../../master/auth/guards/jwt-auth.guard';
+import { uploadLimits } from '../../../common/upload/upload-validation';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import {
   ApiFindAllOrderMessage,
@@ -28,9 +29,10 @@ import {
   ApiMarkOrderMessagesRead,
 } from './decorators/order-messages-swagger.decorator';
 
-const ORDER_MESSAGE_FILE_FIELDS = FileFieldsInterceptor([
-  { name: 'images', maxCount: ORDER_MESSAGE_MAX_IMAGES },
-]);
+const ORDER_MESSAGE_FILE_FIELDS = FileFieldsInterceptor(
+  [{ name: 'images', maxCount: ORDER_MESSAGE_MAX_IMAGES }],
+  { limits: uploadLimits(ORDER_MESSAGE_MAX_IMAGES) },
+);
 
 @ApiTags('Order Messages')
 @ApiBearerAuth('JWT')

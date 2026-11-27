@@ -29,7 +29,6 @@ const DUPLICATE_WINDOW_MINUTES = 5;
 
 @Injectable()
 export class NotificationsService {
-
   private readonly logger = new Logger(NotificationsService.name);
 
   constructor(
@@ -119,7 +118,8 @@ export class NotificationsService {
     if (!notification.isRead) {
       notification.isRead = true;
       notification.readAt = new Date();
-      notification.modifiedBy = requestUserId !== null ? String(requestUserId) : null;
+      notification.modifiedBy =
+        requestUserId !== null ? String(requestUserId) : null;
       notification.modifiedAt = new Date();
       await this.notificationRepository.save(notification);
     }
@@ -129,7 +129,9 @@ export class NotificationsService {
   //========================================================================================
 
   //=========================== TANDAI SEMUA NOTIFIKASI MILIK CALLER SUDAH DIBACA ======================================
-  async markAllAsRead(requestUserId: number | null): Promise<{ updated: number }> {
+  async markAllAsRead(
+    requestUserId: number | null,
+  ): Promise<{ updated: number }> {
     if (requestUserId === null) {
       return { updated: 0 };
     }
@@ -170,9 +172,14 @@ export class NotificationsService {
   }
   //========================================================================================
 
-  private assertOwnership(notification: Notification, requestUserId: number | null): void {
+  private assertOwnership(
+    notification: Notification,
+    requestUserId: number | null,
+  ): void {
     if (requestUserId === null || notification.user.id !== requestUserId) {
-      throw new ForbiddenException('Anda tidak berhak mengakses notifikasi ini');
+      throw new ForbiddenException(
+        'Anda tidak berhak mengakses notifikasi ini',
+      );
     }
   }
 
@@ -188,5 +195,4 @@ export class NotificationsService {
 
     return notification;
   }
-
 }

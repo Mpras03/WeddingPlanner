@@ -14,7 +14,14 @@ export interface CallerContext {
 }
 
 // Admin dikenali dari nama role (bukan id hardcode) supaya tidak bergantung urutan seed data.
-const ADMIN_ROLE_PATTERN = /admin/i;
+// Pencocokan HARUS persis (case-insensitive) pada daftar ini — bukan regex /admin/ — supaya role bernama
+// "Vendor Admin", "Administrator2", dst. tidak otomatis menjadi admin penuh.
+export const ADMIN_ROLE_NAMES = ['admin', 'administrator'] as const;
+
+export function isAdminRoleName(roleName: string | null | undefined): boolean {
+  const normalized = (roleName ?? '').trim().toLowerCase();
+  return (ADMIN_ROLE_NAMES as readonly string[]).includes(normalized);
+}
 
 // Satu tempat untuk menjawab "siapa caller ini" (admin? punya customer/vendor profile apa?) —
 // dipakai untuk validasi ownership di orders, order-payments, order-messages, dashboard, dst.
@@ -60,8 +67,7 @@ export class CallerContextService {
       userId,
       isAdmin: userRoles.some(
         (userRole) =>
-          !!userRole.role &&
-          ADMIN_ROLE_PATTERN.test(userRole.role.roleName ?? ''),
+          !!userRole.role && isAdminRoleName(userRole.role.roleName),
       ),
       customerProfileId: customer?.id ?? null,
       vendorProfileId: vendor?.id ?? null,

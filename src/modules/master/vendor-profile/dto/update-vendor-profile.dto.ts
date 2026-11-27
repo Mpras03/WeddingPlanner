@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -60,6 +61,7 @@ export class UpdateVendorProfileDto {
   @ApiPropertyOptional({ example: 'Jl. Sudirman No. 45' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   businessAddress?: string;
 
   @ApiPropertyOptional({ example: 'Jakarta' })
@@ -91,11 +93,13 @@ export class UpdateVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   description?: string;
 
   @ApiPropertyOptional({ example: 'Jabodetabek' })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   serviceArea?: string;
 
   @ApiPropertyOptional({
@@ -104,6 +108,8 @@ export class UpdateVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2048)
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   logoUrl?: string;
 
   @ApiPropertyOptional({
@@ -116,6 +122,8 @@ export class UpdateVendorProfileDto {
   @Transform(parseIfJsonString)
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(50)
+  @MaxLength(100, { each: true })
   categories?: string[];
 
   @ApiPropertyOptional({
@@ -154,7 +162,11 @@ export class UpdateVendorProfileDto {
   @ArrayMaxSize(20)
   verificationDocuments?: VendorVerificationDocumentItemDto[];
 
-  @ApiPropertyOptional({ example: true })
+  @ApiPropertyOptional({
+    description:
+      'HANYA dihormati bila pemanggil admin; dari vendor/non-admin diabaikan.',
+    example: true,
+  })
   @IsOptional()
   @Transform(parseIfJsonString)
   @IsBoolean()

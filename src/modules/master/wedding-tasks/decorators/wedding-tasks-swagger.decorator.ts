@@ -48,13 +48,24 @@ const weddingTaskBodySchema = {
   properties: {
     orderId: { type: 'integer', example: 1, nullable: true },
     title: { type: 'string', example: 'Survey dan booking venue' },
-    category: { type: 'string', enum: Object.values(WeddingTaskCategory), example: WeddingTaskCategory.VENUE },
-    guide: { type: 'string', example: 'Bandingkan minimal 3 venue sebelum booking DP' },
+    category: {
+      type: 'string',
+      enum: Object.values(WeddingTaskCategory),
+      example: WeddingTaskCategory.VENUE,
+    },
+    guide: {
+      type: 'string',
+      example: 'Bandingkan minimal 3 venue sebelum booking DP',
+    },
     daysBeforeEvent: { type: 'integer', example: 90 },
     dueDate: { type: 'string', example: '2027-03-20' },
     customDue: { type: 'boolean', example: false },
     important: { type: 'boolean', example: true },
-    status: { type: 'string', enum: Object.values(WeddingTaskStatus), example: WeddingTaskStatus.TODO },
+    status: {
+      type: 'string',
+      enum: Object.values(WeddingTaskStatus),
+      example: WeddingTaskStatus.TODO,
+    },
     assignee: { type: 'string', example: 'Saya' },
     notes: { type: 'string' },
     externalVendor: { type: 'string', example: 'Kembang Kertas Florist' },
@@ -76,18 +87,63 @@ export function ApiFindAllWeddingTask() {
   return applyDecorators(
     ApiOperation({
       summary: 'Get All Wedding Task',
-      description: 'Mengembalikan daftar tugas checklist pernikahan milik customer yang login, dengan pagination.',
+      description:
+        'Mengembalikan daftar tugas checklist pernikahan milik customer yang login, dengan pagination.',
     }),
-    ApiQuery({ name: 'filter', required: false, type: String, description: 'Cari berdasarkan title, assignee, atau notes', example: '' }),
-    ApiQuery({ name: 'category', required: false, enum: WeddingTaskCategory, description: 'Filter berdasarkan kategori' }),
-    ApiQuery({ name: 'status', required: false, enum: WeddingTaskStatus, description: 'Filter berdasarkan status' }),
-    ApiQuery({ name: 'important', required: false, type: Boolean, description: 'Filter tugas penting' }),
-    ApiQuery({ name: 'overdue', required: false, type: Boolean, description: 'Filter tugas yang lewat tenggat & belum selesai' }),
-    ApiQuery({ name: 'sortBy', required: false, enum: ['due_asc', 'due_desc'], description: 'Urutkan berdasarkan tanggal jatuh tempo' }),
-    ApiQuery({ name: 'pageNumber', required: false, type: Number, description: 'Halaman yang ingin ditampilkan (default: 1)', example: 1 }),
-    ApiQuery({ name: 'pageSize', required: false, type: Number, description: 'Jumlah data per halaman (default: 10)', example: 10 }),
+    ApiQuery({
+      name: 'filter',
+      required: false,
+      type: String,
+      description: 'Cari berdasarkan title, assignee, atau notes',
+      example: '',
+    }),
+    ApiQuery({
+      name: 'category',
+      required: false,
+      enum: WeddingTaskCategory,
+      description: 'Filter berdasarkan kategori',
+    }),
+    ApiQuery({
+      name: 'status',
+      required: false,
+      enum: WeddingTaskStatus,
+      description: 'Filter berdasarkan status',
+    }),
+    ApiQuery({
+      name: 'important',
+      required: false,
+      type: Boolean,
+      description: 'Filter tugas penting',
+    }),
+    ApiQuery({
+      name: 'overdue',
+      required: false,
+      type: Boolean,
+      description: 'Filter tugas yang lewat tenggat & belum selesai',
+    }),
+    ApiQuery({
+      name: 'sortBy',
+      required: false,
+      enum: ['due_asc', 'due_desc'],
+      description: 'Urutkan berdasarkan tanggal jatuh tempo',
+    }),
+    ApiQuery({
+      name: 'pageNumber',
+      required: false,
+      type: Number,
+      description: 'Halaman yang ingin ditampilkan (default: 1)',
+      example: 1,
+    }),
+    ApiQuery({
+      name: 'pageSize',
+      required: false,
+      type: Number,
+      description: 'Jumlah data per halaman (default: 10)',
+      example: 10,
+    }),
     ApiOkResponse({
-      description: 'Berhasil mengambil semua data wedding task dengan pagination',
+      description:
+        'Berhasil mengambil semua data wedding task dengan pagination',
       schema: {
         example: {
           statusCode: 200,
@@ -103,7 +159,13 @@ export function ApiFindAllWeddingTask() {
     }),
     ApiNotFoundResponse({
       description: 'Customer profile milik user yang login tidak ditemukan',
-      schema: { example: { statusCode: 404, message: 'Customer profile not found for this user', error: 'Not Found' } },
+      schema: {
+        example: {
+          statusCode: 404,
+          message: 'Customer profile not found for this user',
+          error: 'Not Found',
+        },
+      },
     }),
   );
 }
@@ -113,15 +175,33 @@ export function ApiFindOneWeddingTask() {
     ApiOperation({ summary: 'Get Wedding Task By Id' }),
     ApiOkResponse({
       description: 'Berhasil mengambil data wedding task berdasarkan id',
-      schema: { example: { statusCode: 200, message: 'Success Get Wedding Task By Id', data: sampleWeddingTask } },
+      schema: {
+        example: {
+          statusCode: 200,
+          message: 'Success Get Wedding Task By Id',
+          data: sampleWeddingTask,
+        },
+      },
     }),
     ApiForbiddenResponse({
       description: 'Tugas ini bukan milik caller',
-      schema: { example: { statusCode: 403, message: 'Anda tidak berhak mengakses tugas ini', error: 'Forbidden' } },
+      schema: {
+        example: {
+          statusCode: 403,
+          message: 'Anda tidak berhak mengakses tugas ini',
+          error: 'Forbidden',
+        },
+      },
     }),
     ApiNotFoundResponse({
       description: 'Wedding task tidak ditemukan',
-      schema: { example: { statusCode: 404, message: 'Wedding task not found', error: 'Not Found' } },
+      schema: {
+        example: {
+          statusCode: 404,
+          message: 'Wedding task not found',
+          error: 'Not Found',
+        },
+      },
     }),
   );
 }
@@ -130,16 +210,30 @@ export function ApiCreateWeddingTask() {
   return applyDecorators(
     ApiOperation({
       summary: 'Create Wedding Task',
-      description: 'Menambahkan tugas checklist pernikahan baru untuk customer yang login. orderId (opsional) harus berupa order milik sendiri.',
+      description:
+        'Menambahkan tugas checklist pernikahan baru untuk customer yang login. orderId (opsional) harus berupa order milik sendiri.',
     }),
     ApiBody({ schema: weddingTaskBodySchema }),
     ApiCreatedResponse({
       description: 'Berhasil membuat wedding task baru',
-      schema: { example: { statusCode: 201, message: 'Success Create Wedding Task', data: sampleWeddingTask } },
+      schema: {
+        example: {
+          statusCode: 201,
+          message: 'Success Create Wedding Task',
+          data: sampleWeddingTask,
+        },
+      },
     }),
     ApiNotFoundResponse({
-      description: 'Customer profile milik user yang login, atau order yang ditautkan, tidak ditemukan',
-      schema: { example: { statusCode: 404, message: 'Order not found', error: 'Not Found' } },
+      description:
+        'Customer profile milik user yang login, atau order yang ditautkan, tidak ditemukan',
+      schema: {
+        example: {
+          statusCode: 404,
+          message: 'Order not found',
+          error: 'Not Found',
+        },
+      },
     }),
   );
 }
@@ -163,17 +257,34 @@ export function ApiUpdateWeddingTask() {
         example: {
           statusCode: 200,
           message: 'Success Update Wedding Task',
-          data: { ...sampleWeddingTask, status: WeddingTaskStatus.COMPLETED, modifiedAt: '2026-08-02T09:00:00.000Z' },
+          data: {
+            ...sampleWeddingTask,
+            status: WeddingTaskStatus.COMPLETED,
+            modifiedAt: '2026-08-02T09:00:00.000Z',
+          },
         },
       },
     }),
     ApiForbiddenResponse({
       description: 'Tugas ini bukan milik caller',
-      schema: { example: { statusCode: 403, message: 'Anda tidak berhak mengakses tugas ini', error: 'Forbidden' } },
+      schema: {
+        example: {
+          statusCode: 403,
+          message: 'Anda tidak berhak mengakses tugas ini',
+          error: 'Forbidden',
+        },
+      },
     }),
     ApiNotFoundResponse({
-      description: 'Wedding task tidak ditemukan, atau order yang ditautkan tidak ditemukan',
-      schema: { example: { statusCode: 404, message: 'Wedding task not found', error: 'Not Found' } },
+      description:
+        'Wedding task tidak ditemukan, atau order yang ditautkan tidak ditemukan',
+      schema: {
+        example: {
+          statusCode: 404,
+          message: 'Wedding task not found',
+          error: 'Not Found',
+        },
+      },
     }),
   );
 }
@@ -181,14 +292,28 @@ export function ApiUpdateWeddingTask() {
 export function ApiDeleteWeddingTask() {
   return applyDecorators(
     ApiOperation({ summary: 'Delete Wedding Task' }),
-    ApiNoContentResponse({ description: 'Berhasil menghapus wedding task beserta subtasknya' }),
+    ApiNoContentResponse({
+      description: 'Berhasil menghapus wedding task beserta subtasknya',
+    }),
     ApiForbiddenResponse({
       description: 'Tugas ini bukan milik caller',
-      schema: { example: { statusCode: 403, message: 'Anda tidak berhak mengakses tugas ini', error: 'Forbidden' } },
+      schema: {
+        example: {
+          statusCode: 403,
+          message: 'Anda tidak berhak mengakses tugas ini',
+          error: 'Forbidden',
+        },
+      },
     }),
     ApiNotFoundResponse({
       description: 'Wedding task tidak ditemukan',
-      schema: { example: { statusCode: 404, message: 'Wedding task not found', error: 'Not Found' } },
+      schema: {
+        example: {
+          statusCode: 404,
+          message: 'Wedding task not found',
+          error: 'Not Found',
+        },
+      },
     }),
   );
 }

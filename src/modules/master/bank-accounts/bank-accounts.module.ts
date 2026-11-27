@@ -7,13 +7,7 @@ import { BankAccount } from './entities/bank-account.entity';
 import { User } from '../users/entities/user.entity';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      BankAccount,
-      User,
-    ]),
-    CallerContextModule,
-  ],
+  imports: [TypeOrmModule.forFeature([BankAccount, User]), CallerContextModule],
   providers: [BankAccountsService],
   controllers: [BankAccountsController],
   exports: [BankAccountsService],

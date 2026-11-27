@@ -80,7 +80,10 @@ const saveCustomerProfileBodySchema = {
       example: 'Modern romantic dengan nuansa putih dan dusty pink',
     },
     estimatedGuests: { type: 'integer', example: 250 },
-    preferredVendorLocation: { type: 'string', example: 'Jakarta dan sekitarnya' },
+    preferredVendorLocation: {
+      type: 'string',
+      example: 'Jakarta dan sekitarnya',
+    },
     packagePreference: {
       type: 'string',
       example: 'FULL_SERVICE',
@@ -102,7 +105,8 @@ const saveCustomerProfileBodySchema = {
     avatarPhoto: {
       type: 'string',
       format: 'binary',
-      description: 'File foto profil (opsional, menggantikan foto lama bila diisi)',
+      description:
+        'File foto profil (opsional, menggantikan foto lama bila diisi)',
     },
     removeAvatarPhoto: {
       type: 'boolean',
@@ -145,7 +149,8 @@ export function ApiGetAllCustomerProfile() {
       example: 10,
     }),
     ApiOkResponse({
-      description: 'Berhasil mengambil semua data customer profile dengan pagination',
+      description:
+        'Berhasil mengambil semua data customer profile dengan pagination',
       schema: {
         example: {
           statusCode: 200,
@@ -200,7 +205,8 @@ export function ApiGetCustomerProfileByUserId() {
         'Mengembalikan customer profile beserta avatarAttachmentId, selaras dengan field yang diterima save-draft/submit. Attachment hanya dikirim sebagai id — file aslinya di-load terpisah lewat GET /attachments/:id/file (blob).',
     }),
     ApiOkResponse({
-      description: 'Berhasil mengambil data customer profile berdasarkan user id',
+      description:
+        'Berhasil mengambil data customer profile berdasarkan user id',
       schema: {
         example: {
           statusCode: 200,
@@ -304,7 +310,9 @@ export function ApiUpdateCustomerProfile() {
 export function ApiDeleteCustomerProfile() {
   return applyDecorators(
     ApiOperation({ summary: 'Delete Customer Profile' }),
-    ApiNoContentResponse({ description: 'Berhasil menghapus customer profile' }),
+    ApiNoContentResponse({
+      description: 'Berhasil menghapus customer profile',
+    }),
     ApiNotFoundResponse({
       description: 'Customer profile tidak ditemukan',
       schema: {

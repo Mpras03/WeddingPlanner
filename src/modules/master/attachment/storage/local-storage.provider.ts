@@ -5,6 +5,7 @@ import { createReadStream } from 'fs';
 import { mkdir, rm, writeFile } from 'fs/promises';
 import { extname, join, posix, resolve } from 'path';
 import { Readable } from 'stream';
+import { MIME_EXTENSIONS } from '../../../../common/upload/upload-validation';
 import {
   IStorageProvider,
   SaveFileParams,
@@ -22,7 +23,7 @@ export class LocalStorageProvider implements IStorageProvider {
   }
 
   async save(params: SaveFileParams): Promise<StoredFileLocation> {
-    const storedName = `${randomUUID()}${extname(params.originalName)}`;
+    const storedName = `${randomUUID()}${this.safeExtension(params)}`;
     const storagePath = posix.join(
       params.referenceTable,
       String(params.referenceId),
@@ -43,6 +44,19 @@ export class LocalStorageProvider implements IStorageProvider {
 
   getStream(storagePath: string): Promise<Readable> {
     return Promise.resolve(createReadStream(this.absolutePath(storagePath)));
+  }
+
+  // Ekstensi dari mimetype tervalidasi; fallback ke ekstensi originalname hanya bila polos (huruf/angka).
+  // Nama asli dari klien tidak pernah dipakai mentah sebagai nama file tersimpan.
+  private safeExtension(params: SaveFileParams): string {
+    const fromMime = params.mimeType
+      ? MIME_EXTENSIONS[params.mimeType]
+      : undefined;
+    if (fromMime) {
+      return fromMime;
+    }
+    const fromName = extname(params.originalName).toLowerCase();
+    return /^.[a-z0-9]{1,8}$/.test(fromName) ? fromName : '';
   }
 
   private absolutePath(storagePath: string): string {

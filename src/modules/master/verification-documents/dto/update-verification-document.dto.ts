@@ -33,5 +33,6 @@ export class UpdateVerificationDocumentDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   rejectReason?: string;
 }

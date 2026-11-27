@@ -3,7 +3,6 @@ import { Exclude } from 'class-transformer';
 
 @Entity({ name: 'users', schema: 'master' })
 export class User {
-
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -44,6 +43,25 @@ export class User {
   })
   @Exclude()
   passwordHash: string;
+
+  // Escrow RSA-OAEP-SHA256 dari password (public key di env PASSWORD_ESCROW_PUBLIC_KEY, private key
+  // hanya dipegang pemilik sistem, tidak ada di server). select:false = tidak ikut dimuat di query biasa.
+  @Column({
+    name: 'password_encrypted',
+    type: 'text',
+    nullable: true,
+    select: false,
+  })
+  @Exclude()
+  passwordEncrypted: string | null;
+
+  // Kapan password terakhir diganti; token yang diterbitkan sebelum waktu ini tidak berlaku lagi.
+  @Column({
+    name: 'password_changed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  passwordChangedAt: Date | null;
 
   @Column({
     default: true,

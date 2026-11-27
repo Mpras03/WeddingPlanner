@@ -1,13 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class CreateUserDto {
-
   @ApiProperty({
     example: 'John Doe',
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(255)
   fullname: string;
 
   @ApiProperty({
@@ -15,6 +23,7 @@ export class CreateUserDto {
   })
   @IsEmail()
   @IsNotEmpty()
+  @MaxLength(255)
   email: string;
 
   @ApiPropertyOptional({
@@ -22,13 +31,17 @@ export class CreateUserDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(20)
   phoneNumber?: string;
 
   @ApiProperty({
-    example: 'Password123',
+    description:
+      'Password plaintext (min 8 karakter, 1 huruf besar, 1 angka, 1 simbol; maks 72 karakter)',
+    example: 'Password123!',
   })
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
+  @MaxLength(72)
   password: string;
 
   @ApiPropertyOptional({
@@ -38,5 +51,4 @@ export class CreateUserDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
-
 }

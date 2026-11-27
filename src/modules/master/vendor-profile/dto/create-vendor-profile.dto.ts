@@ -7,11 +7,11 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
 } from 'class-validator';
 
 export class CreateVendorProfileDto {
-
   @ApiProperty({
     description: 'Id user pemilik vendor profile ini',
     example: 1,
@@ -57,6 +57,7 @@ export class CreateVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   businessAddress?: string;
 
   @ApiPropertyOptional({
@@ -94,6 +95,7 @@ export class CreateVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   description?: string;
 
   @ApiPropertyOptional({
@@ -101,6 +103,7 @@ export class CreateVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   serviceArea?: string;
 
   @ApiPropertyOptional({
@@ -108,10 +111,13 @@ export class CreateVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2048)
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   logoUrl?: string;
 
   @ApiPropertyOptional({
-    description: 'Kode status vendor',
+    description:
+      'Kode status vendor. HANYA dihormati bila pemanggil admin; untuk selain admin diabaikan dan profil selalu dibuat sebagai DRAFT (1).',
     example: 1,
   })
   @IsOptional()
@@ -119,6 +125,8 @@ export class CreateVendorProfileDto {
   status?: number;
 
   @ApiPropertyOptional({
+    description:
+      'HANYA dihormati bila pemanggil admin; selain admin selalu false (verifikasi lewat submit -> admin verify).',
     example: false,
     default: false,
   })
@@ -127,11 +135,12 @@ export class CreateVendorProfileDto {
   isVerified?: boolean;
 
   @ApiPropertyOptional({
+    description:
+      'HANYA dihormati bila pemanggil admin; selain admin diabaikan.',
     example: true,
     default: true,
   })
   @IsOptional()
   @IsBoolean()
   active?: boolean;
-
 }

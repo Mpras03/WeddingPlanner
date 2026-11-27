@@ -1,5 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsNotEmpty, IsString, Length } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsString,
+  Length,
+  MaxLength,
+} from 'class-validator';
 import { OtpPurpose } from '../otp/otp-purpose.enum';
 
 export class VerifyOtpDto {
@@ -9,6 +16,8 @@ export class VerifyOtpDto {
   })
   @IsNotEmpty()
   @IsEmail()
+  @MaxLength(255)
+  @MaxLength(255)
   email: string;
 
   @ApiProperty({

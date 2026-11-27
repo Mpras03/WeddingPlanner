@@ -18,12 +18,25 @@ export class MailService {
   }
 
   //=========================== KIRIM EMAIL OTP ===========================
-  async sendOtpEmail(to: string, otpCode: string, purpose: OtpPurpose): Promise<void> {
-    const expiresInMinutes = this.configService.get('OTP_EXPIRES_IN_MINUTES', 5);
+  async sendOtpEmail(
+    to: string,
+    otpCode: string,
+    purpose: OtpPurpose,
+  ): Promise<void> {
+    const expiresInMinutes = this.configService.get(
+      'OTP_EXPIRES_IN_MINUTES',
+      5,
+    );
     const purposeLabel = OTP_PURPOSE_LABEL[purpose] ?? purpose;
 
-    const fromName = this.configService.get<string>('MAIL_FROM_NAME', 'Wedding Planner');
-    const fromAddress = this.configService.get<string>('MAIL_FROM_ADDRESS', 'no-reply@weddingplanner.com');
+    const fromName = this.configService.get<string>(
+      'MAIL_FROM_NAME',
+      'Wedding Planner',
+    );
+    const fromAddress = this.configService.get<string>(
+      'MAIL_FROM_ADDRESS',
+      'no-reply@weddingplanner.com',
+    );
 
     try {
       // Resend SDK tidak throw untuk error API (mis. API key / domain salah), tapi mengembalikan { error }
@@ -42,9 +55,10 @@ export class MailService {
       }
     } catch (error: any) {
       // Gagal kirim email (Resend error / jaringan) -> jangan gagalkan alur utama,
-      // cukup log agar OTP tetap bisa ditest secara manual dari console/database.
+      // cukup log kegagalannya. Kode OTP TIDAK pernah ditulis ke log (di database hanya digest-nya);
+      // user cukup meminta kirim ulang.
       this.logger.warn(
-        `Gagal mengirim email OTP ke ${to} untuk purpose "${purpose}". OTP code: ${otpCode}. Error: ${error.message}`,
+        `Gagal mengirim email OTP ke ${to} untuk purpose "${purpose}". Error: ${error.message}`,
       );
     }
   }

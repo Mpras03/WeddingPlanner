@@ -9,11 +9,7 @@ import { AttachmentModule } from '../../master/attachment/attachment.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      VendorProductReview,
-      Order,
-      CustomerProfile,
-    ]),
+    TypeOrmModule.forFeature([VendorProductReview, Order, CustomerProfile]),
     AttachmentModule,
   ],
   providers: [VendorProductReviewsService],

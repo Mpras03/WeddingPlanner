@@ -32,7 +32,10 @@ import { VendorProductStatus } from '../vendor-products/vendor-product-status.en
 import { VendorProductReview } from '../../public/vendor-product-reviews/entities/vendor-product-review.entity';
 import { Order } from '../../public/orders/entities/order.entity';
 import { OrderStatus } from '../../public/orders/order-status.enum';
-import { CallerContextService } from '../../../common/auth/caller-context.service';
+import {
+  ADMIN_ROLE_NAMES,
+  CallerContextService,
+} from '../../../common/auth/caller-context.service';
 import {
   AppErrorCode,
   appForbidden,
@@ -52,7 +55,6 @@ const VERIFICATION_DOCUMENT_ATTACHMENT_CATEGORY = 'verification_document';
 
 @Injectable()
 export class VendorProfileService {
-
   private readonly logger = new Logger(VendorProfileService.name);
 
   constructor(
@@ -141,7 +143,9 @@ export class VendorProfileService {
   // alamat lengkap, maupun data user. Produk & ulasan diambil terpisah lewat
   // GET /vendor-products?vendorId=&marketplace=true dan GET /vendor-product-reviews?vendorId=.
   async getStore(id: number) {
-    const profile = await this.vendorProfileRepository.findOne({ where: { id } });
+    const profile = await this.vendorProfileRepository.findOne({
+      where: { id },
+    });
     if (
       !profile ||
       !profile.active ||
@@ -150,39 +154,50 @@ export class VendorProfileService {
       throw appNotFound(AppErrorCode.STORE_UNAVAILABLE, 'Toko tidak tersedia');
     }
 
-    const [portfolioAttachments, logoAttachments, productCount, reviews, soldCount] =
-      await Promise.all([
-        this.attachmentService.findAll({
-          referenceTable: VENDOR_PROFILE_REFERENCE_TABLE,
-          referenceId: profile.id,
-          category: PORTFOLIO_ATTACHMENT_CATEGORY,
-          pageNumber: 1,
-          pageSize: 100,
-        }),
-        this.attachmentService.findAll({
-          referenceTable: VENDOR_PROFILE_REFERENCE_TABLE,
-          referenceId: profile.id,
-          category: LOGO_ATTACHMENT_CATEGORY,
-          pageNumber: 1,
-          pageSize: 1,
-        }),
-        this.vendorProductRepository.count({
-          where: {
-            vendor: { id: profile.id },
-            active: true,
-            status: VendorProductStatus.ACTIVE,
-          },
-        }),
-        this.vendorProductReviewRepository.find({
-          select: { id: true, rating: true },
-          where: { vendor: { id: profile.id }, active: true },
-        }),
-        this.orderRepository.count({
-          where: { vendor: { id: profile.id }, status: OrderStatus.COMPLETED },
-        }),
-      ]);
+    const [
+      portfolioAttachments,
+      logoAttachments,
+      productCount,
+      reviews,
+      soldCount,
+    ] = await Promise.all([
+      this.attachmentService.findAll({
+        referenceTable: VENDOR_PROFILE_REFERENCE_TABLE,
+        referenceId: profile.id,
+        category: PORTFOLIO_ATTACHMENT_CATEGORY,
+        pageNumber: 1,
+        pageSize: 100,
+      }),
+      this.attachmentService.findAll({
+        referenceTable: VENDOR_PROFILE_REFERENCE_TABLE,
+        referenceId: profile.id,
+        category: LOGO_ATTACHMENT_CATEGORY,
+        pageNumber: 1,
+        pageSize: 1,
+      }),
+      this.vendorProductRepository.count({
+        where: {
+          vendor: { id: profile.id },
+          active: true,
+          status: VendorProductStatus.ACTIVE,
+        },
+      }),
+      this.vendorProductReviewRepository.find({
+        select: { id: true, rating: true },
+        where: { vendor: { id: profile.id }, active: true },
+      }),
+      this.orderRepository.count({
+        where: { vendor: { id: profile.id }, status: OrderStatus.COMPLETED },
+      }),
+    ]);
 
-    const ratingBreakdown: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    const ratingBreakdown: Record<number, number> = {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+    };
     for (const review of reviews) {
       if (ratingBreakdown[review.rating] !== undefined) {
         ratingBreakdown[review.rating] += 1;
@@ -190,7 +205,12 @@ export class VendorProfileService {
     }
     const reviewCount = reviews.length;
     const averageRating = reviewCount
-      ? Number((reviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount).toFixed(2))
+      ? Number(
+          (
+            reviews.reduce((sum, review) => sum + review.rating, 0) /
+            reviewCount
+          ).toFixed(2),
+        )
       : 0;
 
     return {
@@ -204,7 +224,9 @@ export class VendorProfileService {
       isVerified: profile.isVerified,
       logoUrl: profile.logoUrl,
       logoAttachmentId: logoAttachments.data[0]?.id ?? null,
-      portfolioAttachmentIds: portfolioAttachments.data.map((attachment) => attachment.id),
+      portfolioAttachmentIds: portfolioAttachments.data.map(
+        (attachment) => attachment.id,
+      ),
       joinedAt: profile.createdAt,
       stats: {
         productCount,
@@ -218,8 +240,17 @@ export class VendorProfileService {
   //========================================================================================
 
   //=========================== CREATE VENDOR PROFILE ======================================
-  async create(dto: CreateVendorProfileDto, requestUserId: number | null): Promise<VendorProfile> {
-    await this.assertOwnerOrAdmin(dto.userId, requestUserId);
+  // status / isVerified / active dari body HANYA dihormati untuk admin. Non-admin (customer yang membuat
+  // profil sendiri, atau vendor yang menghapus profilnya lalu membuat ulang) selalu mulai sebagai DRAFT,
+  // belum terverifikasi — verifikasi hanya lewat alur submit -> admin verify.
+  async create(
+    dto: CreateVendorProfileDto,
+    requestUserId: number | null,
+  ): Promise<VendorProfile> {
+    const isAdmin = await this.assertOwnerOrAdminAndGetIsAdmin(
+      dto.userId,
+      requestUserId,
+    );
     const user = await this.userRepository.findOne({
       where: { id: dto.userId },
     });
@@ -248,9 +279,9 @@ export class VendorProfileService {
       description: dto.description,
       serviceArea: dto.serviceArea,
       logoUrl: dto.logoUrl,
-      status: dto.status,
-      isVerified: dto.isVerified ?? false,
-      active: dto.active ?? true,
+      status: isAdmin ? dto.status : Status.DRAFT,
+      isVerified: isAdmin ? (dto.isVerified ?? false) : false,
+      active: isAdmin ? (dto.active ?? true) : true,
       createdAt: new Date(),
     });
 
@@ -270,7 +301,18 @@ export class VendorProfileService {
   ) {
     const existingProfile = await this.getProfileOrThrow(id);
     const userId = existingProfile.user.id;
-    await this.assertOwnerOrAdmin(userId, actorUserId !== null ? Number(actorUserId) : null);
+    const isAdmin = await this.assertOwnerOrAdminAndGetIsAdmin(
+      userId,
+      actorUserId !== null ? Number(actorUserId) : null,
+    );
+
+    // Vendor VERIFIED yang mengubah data yang menjadi dasar kepercayaan (rekening pencairan, nama bisnis,
+    // dokumen verifikasi) wajib diverifikasi ulang admin — customer mentransfer ke rekening itu.
+    // Perubahan oleh admin dianggap sudah ditinjau.
+    const requiresReverification =
+      !isAdmin &&
+      existingProfile.status === Number(Status.VERIFIED) &&
+      (await this.hasSensitiveChange(existingProfile, userId, dto, files));
 
     const { profile, verificationDocuments } =
       await this.dataSource.transaction(async (manager) => {
@@ -295,7 +337,9 @@ export class VendorProfileService {
           description: dto.description,
           serviceArea: dto.serviceArea,
           logoUrl: dto.logoUrl,
-          active: dto.active,
+          // active (aktif/nonaktif akun vendor) hanya boleh diubah admin; dari non-admin diabaikan
+          // supaya vendor yang dinonaktifkan/di-suspend tidak bisa mengaktifkan dirinya sendiri.
+          active: isAdmin ? dto.active : undefined,
           categories: dto.categories?.length
             ? dto.categories.join(',')
             : undefined,
@@ -307,6 +351,11 @@ export class VendorProfileService {
             Object.entries(fields).filter(([, value]) => value !== undefined),
           ),
         );
+        if (requiresReverification) {
+          vendorProfile.status = Status.PENDING_VERIFICATION;
+          vendorProfile.isVerified = false;
+          vendorProfile.rejectReason = null;
+        }
         vendorProfile.updatedAt = new Date();
 
         const savedProfile = await vendorProfileRepo.save(vendorProfile);
@@ -314,7 +363,11 @@ export class VendorProfileService {
         // Kontak hanya diganti kalau field contacts benar-benar dikirim — update yang cuma
         // mengganti portofolio/logo tidak boleh mengosongkan kontak yang sudah tersimpan.
         if (dto.contacts !== undefined) {
-          await this.contactsService.replaceForUser(userId, dto.contacts, manager);
+          await this.contactsService.replaceForUser(
+            userId,
+            dto.contacts,
+            manager,
+          );
         }
 
         if (dto.bankAccount) {
@@ -348,6 +401,10 @@ export class VendorProfileService {
       actorUserId,
     );
 
+    if (requiresReverification) {
+      await this.notifyAdminsOfVendorSubmission(profile);
+    }
+
     return await this.getAggregatedProfile(userId);
   }
   //========================================================================================
@@ -364,7 +421,9 @@ export class VendorProfileService {
   // Endpoint ini sengaja terpisah dari update() (yang murni self-service, tidak pernah mengubah
   // status) — mengikuti pola confirm/reject di OrdersService. Cuma valid dari PENDING_VERIFICATION.
   async verify(id: number, actorUserId: string | null) {
-    await this.callerContextService.assertAdmin(actorUserId !== null ? Number(actorUserId) : null);
+    await this.callerContextService.assertAdmin(
+      actorUserId !== null ? Number(actorUserId) : null,
+    );
     const profile = await this.getProfileOrThrow(id);
 
     if (profile.status !== Number(Status.PENDING_VERIFICATION)) {
@@ -396,8 +455,14 @@ export class VendorProfileService {
   //========================================================================================
 
   //=========================== TOLAK VERIFIKASI VENDOR (admin menolak) ======================================
-  async reject(id: number, dto: RejectVendorProfileDto, actorUserId: string | null) {
-    await this.callerContextService.assertAdmin(actorUserId !== null ? Number(actorUserId) : null);
+  async reject(
+    id: number,
+    dto: RejectVendorProfileDto,
+    actorUserId: string | null,
+  ) {
+    await this.callerContextService.assertAdmin(
+      actorUserId !== null ? Number(actorUserId) : null,
+    );
     const profile = await this.getProfileOrThrow(id);
 
     if (profile.status !== Number(Status.PENDING_VERIFICATION)) {
@@ -434,12 +499,7 @@ export class VendorProfileService {
     files: SaveVendorProfileFiles,
     actorUserId: string | null,
   ) {
-    return await this.saveOrSubmit(
-      dto,
-      Status.DRAFT,
-      files,
-      actorUserId,
-    );
+    return await this.saveOrSubmit(dto, Status.DRAFT, files, actorUserId);
   }
   //========================================================================================
 
@@ -471,9 +531,15 @@ export class VendorProfileService {
     files: SaveVendorProfileFiles,
     actorUserId: string | null,
   ) {
-    await this.assertOwnerOrAdmin(dto.userId, actorUserId !== null ? Number(actorUserId) : null);
+    await this.assertOwnerOrAdmin(
+      dto.userId,
+      actorUserId !== null ? Number(actorUserId) : null,
+    );
     // Validasi file sebelum transaksi supaya file tidak valid tidak meninggalkan profile setengah tersimpan.
-    assertValidUploads(files.portfolioImages, { allowedMimeTypes: IMAGE_MIME_TYPES, label: 'Foto portofolio' });
+    assertValidUploads(files.portfolioImages, {
+      allowedMimeTypes: IMAGE_MIME_TYPES,
+      label: 'Foto portofolio',
+    });
     assertValidUploads(files.verificationDocumentFiles, {
       allowedMimeTypes: IMAGE_OR_PDF_MIME_TYPES,
       label: 'Dokumen verifikasi',
@@ -527,13 +593,19 @@ export class VendorProfileService {
             ),
           );
           vendorProfile.status = status;
+          // Status tidak lagi VERIFIED (DRAFT / PENDING_VERIFICATION) -> tidak boleh tetap bertanda terverifikasi.
+          vendorProfile.isVerified = false;
           vendorProfile.updatedAt = new Date();
         }
 
         const savedProfile = await vendorProfileRepo.save(vendorProfile);
 
         if (dto.contacts !== undefined) {
-          await this.contactsService.replaceForUser(dto.userId, dto.contacts, manager);
+          await this.contactsService.replaceForUser(
+            dto.userId,
+            dto.contacts,
+            manager,
+          );
         }
 
         if (dto.bankAccount) {
@@ -603,7 +675,9 @@ export class VendorProfileService {
 
     const keepIds = new Set((keepAttachmentIds ?? []).map(String));
     const toRemove = partialMode
-      ? existing.data.filter((attachment) => !keepIds.has(String(attachment.id)))
+      ? existing.data.filter(
+          (attachment) => !keepIds.has(String(attachment.id)),
+        )
       : existing.data;
     const keptCount = existing.data.length - toRemove.length;
 
@@ -669,14 +743,21 @@ export class VendorProfileService {
   //========================================================================================
 
   //============================ HELPER: NOTIFIKASI SEMUA ADMIN SAAT VENDOR SUBMIT UNTUK VERIFIKASI ==============================
-  private async notifyAdminsOfVendorSubmission(profile: VendorProfile): Promise<void> {
-    // Admin dikenali dari nama role (sama seperti CallerContextService), bukan id hardcode.
+  private async notifyAdminsOfVendorSubmission(
+    profile: VendorProfile,
+  ): Promise<void> {
+    // Admin dikenali dari nama role persis (sama seperti CallerContextService), bukan pola /admin/.
+    // ILike tanpa wildcard = pencocokan penuh tanpa peka huruf besar/kecil.
     const adminUserRoles = await this.userRoleRepository.find({
-      where: { role: { roleName: ILike('%admin%') } },
+      where: ADMIN_ROLE_NAMES.map((roleName) => ({
+        role: { roleName: ILike(roleName) },
+      })),
       relations: { user: true },
     });
 
-    const adminUserIds = [...new Set(adminUserRoles.map((userRole) => userRole.user.id))];
+    const adminUserIds = [
+      ...new Set(adminUserRoles.map((userRole) => userRole.user.id)),
+    ];
     for (const adminUserId of adminUserIds) {
       await this.notificationsService.notify({
         userId: adminUserId,
@@ -764,26 +845,93 @@ export class VendorProfileService {
       contacts: contacts.data,
       bankAccounts: bankAccounts.data,
       verificationDocuments: verificationDocumentsWithAttachment,
-      portfolioAttachmentIds: portfolioAttachments.data.map((attachment) => attachment.id),
+      portfolioAttachmentIds: portfolioAttachments.data.map(
+        (attachment) => attachment.id,
+      ),
       logoAttachmentId: logoAttachments.data[0]?.id ?? null,
     };
   }
   //========================================================================================
 
   //============================ HELPER: PASTIKAN CALLER PEMILIK PROFILE ATAU ADMIN ==============================
-  private async assertOwnerOrAdmin(profileUserId: number, requestUserId: number | null): Promise<void> {
-    if (requestUserId !== null && Number(profileUserId) === Number(requestUserId)) {
+  private async assertOwnerOrAdmin(
+    profileUserId: number,
+    requestUserId: number | null,
+  ): Promise<void> {
+    if (
+      requestUserId !== null &&
+      Number(profileUserId) === Number(requestUserId)
+    ) {
       return;
     }
     const caller = await this.callerContextService.resolve(requestUserId);
     if (!caller.isAdmin) {
-      throw appForbidden('Anda tidak berhak mengakses atau mengubah vendor profile ini');
+      throw appForbidden(
+        'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+      );
     }
   }
+
+  // Seperti assertOwnerOrAdmin, tapi mengembalikan true bila caller admin — dipakai di create/update untuk
+  // membedakan field yang hanya boleh diubah admin (status, isVerified, active).
+  private async assertOwnerOrAdminAndGetIsAdmin(
+    profileUserId: number,
+    requestUserId: number | null,
+  ): Promise<boolean> {
+    const caller = await this.callerContextService.resolve(requestUserId);
+    const isOwner =
+      requestUserId !== null && Number(profileUserId) === Number(requestUserId);
+    if (!isOwner && !caller?.isAdmin) {
+      throw appForbidden(
+        'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+      );
+    }
+    return !!caller?.isAdmin;
+  }
+
+  //============================ HELPER: DETEKSI PERUBAHAN SENSITIF (rekening, nama bisnis, dokumen) ==============================
+  private async hasSensitiveChange(
+    profile: VendorProfile,
+    userId: number,
+    dto: UpdateVendorProfileDto,
+    files: SaveVendorProfileFiles,
+  ): Promise<boolean> {
+    if (
+      dto.businessName !== undefined &&
+      dto.businessName.trim() !== (profile.businessName ?? '').trim()
+    ) {
+      return true;
+    }
+
+    if (
+      dto.verificationDocuments?.length ||
+      files.verificationDocumentFiles?.length
+    ) {
+      return true;
+    }
+
+    if (dto.bankAccount) {
+      const existing = await this.bankAccountsService.findAllByUser(userId, {
+        pageNumber: 1,
+        pageSize: 100,
+      });
+      const primary = existing?.data?.[0];
+      const same =
+        !!primary &&
+        primary.bankName === dto.bankAccount.bankName &&
+        primary.accountNumber === dto.bankAccount.accountNumber &&
+        primary.accountHolderName === dto.bankAccount.accountHolderName;
+      return !same;
+    }
+
+    return false;
+  }
+  //========================================================================================
   //========================================================================================
 
-  private async getProfileEntityByUserId(userId: number): Promise<VendorProfile> {
-
+  private async getProfileEntityByUserId(
+    userId: number,
+  ): Promise<VendorProfile> {
     const profile = await this.vendorProfileRepository.findOne({
       where: { user: { id: userId } },
       relations: { user: true },
@@ -797,7 +945,6 @@ export class VendorProfileService {
   }
 
   private async getProfileOrThrow(id: number): Promise<VendorProfile> {
-
     const profile = await this.vendorProfileRepository.findOne({
       where: { id },
       relations: { user: true },
@@ -809,5 +956,4 @@ export class VendorProfileService {
 
     return profile;
   }
-
 }

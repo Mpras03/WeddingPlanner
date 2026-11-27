@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
 export class FindAllBankAccountDto {
   @ApiPropertyOptional({
@@ -15,7 +15,7 @@ export class FindAllBankAccountDto {
   pageNumber?: number = 1;
 
   @ApiPropertyOptional({
-    description: 'Jumlah data per halaman',
+    description: 'Jumlah data per halaman (maks 100)',
     example: 10,
     default: 10,
   })
@@ -23,5 +23,6 @@ export class FindAllBankAccountDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   pageSize?: number = 10;
 }

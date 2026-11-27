@@ -40,16 +40,39 @@ describe('CallerContextService', () => {
     expect(userRoleRepository.find).not.toHaveBeenCalled();
   });
 
-  it('admin dikenali dari nama role (case-insensitive), bukan id', async () => {
-    userRoleRepository.find.mockResolvedValue([
-      { role: { id: 9, roleName: 'Administrator2' } },
-    ]);
-    customerProfileRepository.findOne.mockResolvedValue(null);
-    vendorProfileRepository.findOne.mockResolvedValue(null);
+  it.each(['Admin', 'admin', 'ADMIN', 'Administrator', ' administrator '])(
+    'admin dikenali dari nama role persis (case-insensitive), bukan id: %p',
+    async (roleName) => {
+      userRoleRepository.find.mockResolvedValue([
+        { role: { id: 9, roleName } },
+      ]);
+      customerProfileRepository.findOne.mockResolvedValue(null);
+      vendorProfileRepository.findOne.mockResolvedValue(null);
 
-    const context = await service.resolve(1);
-    expect(context.isAdmin).toBe(true);
-  });
+      const context = await service.resolve(1);
+      expect(context.isAdmin).toBe(true);
+    },
+  );
+
+  it.each([
+    'Vendor Admin',
+    'Administrator2',
+    'Badminton',
+    'Sub-Admin',
+    'Customer',
+  ])(
+    'role yang hanya MENGANDUNG kata admin bukan admin (L3): %p',
+    async (roleName) => {
+      userRoleRepository.find.mockResolvedValue([
+        { role: { id: 9, roleName } },
+      ]);
+      customerProfileRepository.findOne.mockResolvedValue(null);
+      vendorProfileRepository.findOne.mockResolvedValue(null);
+
+      const context = await service.resolve(1);
+      expect(context.isAdmin).toBe(false);
+    },
+  );
 
   it('customer & vendor profile id ikut di-resolve', async () => {
     userRoleRepository.find.mockResolvedValue([

@@ -1,6 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 import { VendorProductStatus } from '../vendor-product-status.enum';
 
 export enum VendorProductSortBy {
@@ -64,14 +72,20 @@ export class FindAllVendorProductDto {
   @IsString()
   location?: string;
 
-  @ApiPropertyOptional({ description: 'Harga minimum (rupiah)', example: 10000000 })
+  @ApiPropertyOptional({
+    description: 'Harga minimum (rupiah)',
+    example: 10000000,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
   minPrice?: number;
 
-  @ApiPropertyOptional({ description: 'Harga maksimum (rupiah)', example: 300000000 })
+  @ApiPropertyOptional({
+    description: 'Harga maksimum (rupiah)',
+    example: 300000000,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -120,7 +134,7 @@ export class FindAllVendorProductDto {
   pageNumber?: number = 1;
 
   @ApiPropertyOptional({
-    description: 'Jumlah data per halaman',
+    description: 'Jumlah data per halaman (maks 100)',
     example: 10,
     default: 10,
   })
@@ -128,5 +142,6 @@ export class FindAllVendorProductDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   pageSize?: number = 10;
 }

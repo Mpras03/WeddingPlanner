@@ -9,7 +9,6 @@ import { User } from '../../users/entities/user.entity';
 
 @Entity({ name: 'vendor_profiles', schema: 'master' })
 export class VendorProfile {
-
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -158,5 +157,4 @@ export class VendorProfile {
     nullable: true,
   })
   updatedAt: Date;
-
 }

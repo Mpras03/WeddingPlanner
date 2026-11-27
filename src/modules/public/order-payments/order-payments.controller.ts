@@ -17,6 +17,7 @@ import { OrderPaymentsService } from './order-payments.service';
 import { FindAllOrderPaymentDto } from './dto/find-all-order-payment.dto';
 import { RejectOrderPaymentDto } from './dto/reject-order-payment.dto';
 import { JwtAuthGuard } from '../../master/auth/guards/jwt-auth.guard';
+import { uploadLimits } from '../../../common/upload/upload-validation';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import {
   ApiFindAllOrderPayment,
@@ -32,47 +33,35 @@ import {
 @UseGuards(JwtAuthGuard)
 @Controller('order-payments')
 export class OrderPaymentsController {
-
-  constructor(
-    private readonly orderPaymentsService: OrderPaymentsService,
-  ) {}
+  constructor(private readonly orderPaymentsService: OrderPaymentsService) {}
 
   @Get()
-  @ResponseMessage("Success Get All Order Payment")
+  @ResponseMessage('Success Get All Order Payment')
   @ApiFindAllOrderPayment()
-  findAll(
-    @Query() query: FindAllOrderPaymentDto,
-    @Req() request: Request,
-  ) {
+  findAll(@Query() query: FindAllOrderPaymentDto, @Req() request: Request) {
     const user = request.user as any;
     return this.orderPaymentsService.findAll(query, user?.userId ?? null);
   }
 
   @Get(':id')
-  @ResponseMessage("Success Get Order Payment By Id")
+  @ResponseMessage('Success Get Order Payment By Id')
   @ApiFindOneOrderPayment()
-  findOne(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  findOne(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.orderPaymentsService.findOne(id, user?.userId ?? null);
   }
 
   @Get(':id/proofs')
-  @ResponseMessage("Success Get Payment Proof History")
+  @ResponseMessage('Success Get Payment Proof History')
   @ApiFindOrderPaymentProofs()
-  findProofs(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  findProofs(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.orderPaymentsService.findProofs(id, user?.userId ?? null);
   }
 
   @Put(':id/proof')
-  @ResponseMessage("Success Submit Payment Proof")
-  @UseInterceptors(FileInterceptor('proof'))
+  @ResponseMessage('Success Submit Payment Proof')
+  @UseInterceptors(FileInterceptor('proof', { limits: uploadLimits(1) }))
   @ApiConsumes('multipart/form-data')
   @ApiSubmitOrderPaymentProof()
   submitProof(
@@ -81,22 +70,23 @@ export class OrderPaymentsController {
     @Req() request: Request,
   ) {
     const user = request.user as any;
-    return this.orderPaymentsService.submitProof(id, file, user?.userId ?? null);
+    return this.orderPaymentsService.submitProof(
+      id,
+      file,
+      user?.userId ?? null,
+    );
   }
 
   @Put(':id/verify')
-  @ResponseMessage("Success Verify Order Payment")
+  @ResponseMessage('Success Verify Order Payment')
   @ApiVerifyOrderPayment()
-  verify(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  verify(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.orderPaymentsService.verify(id, user?.userId ?? null);
   }
 
   @Put(':id/reject')
-  @ResponseMessage("Success Reject Order Payment")
+  @ResponseMessage('Success Reject Order Payment')
   @ApiRejectOrderPayment()
   reject(
     @Param('id') id: string,
@@ -106,5 +96,4 @@ export class OrderPaymentsController {
     const user = request.user as any;
     return this.orderPaymentsService.reject(id, dto, user?.userId ?? null);
   }
-
 }

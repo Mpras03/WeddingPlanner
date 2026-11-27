@@ -5,7 +5,6 @@ import { RevokedToken } from '../entities/revoked-token.entity';
 
 @Injectable()
 export class TokenRevocationService {
-
   constructor(
     @InjectRepository(RevokedToken)
     private readonly revokedTokenRepository: Repository<RevokedToken>,
@@ -13,7 +12,11 @@ export class TokenRevocationService {
 
   //=========================== CABUT TOKEN (LOGOUT) ===========================
   // Idempotent: logout dua kali dengan token yang sama tidak error (orIgnore pada primary key jti).
-  async revoke(jti: string, userId: number, expiresAtEpochSeconds: number): Promise<void> {
+  async revoke(
+    jti: string,
+    userId: number,
+    expiresAtEpochSeconds: number,
+  ): Promise<void> {
     const now = new Date();
 
     await this.revokedTokenRepository

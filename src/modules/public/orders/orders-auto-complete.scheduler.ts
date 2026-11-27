@@ -18,7 +18,10 @@ export class OrdersAutoCompleteScheduler {
         this.logger.log(`${completed} order otomatis diselesaikan`);
       }
     } catch (error: any) {
-      this.logger.error(`Auto-complete order gagal: ${error.message}`, error.stack);
+      this.logger.error(
+        `Auto-complete order gagal: ${error.message}`,
+        error.stack,
+      );
     }
   }
 }

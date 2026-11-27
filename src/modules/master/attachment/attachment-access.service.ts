@@ -46,7 +46,6 @@ const TRANSACTION_TABLES = new Set(['order_payments', 'order_messages']);
 //   tabel lain              | pengunggah / admin                           | pengunggah / admin
 @Injectable()
 export class AttachmentAccessService {
-
   constructor(
     @InjectRepository(VendorProduct)
     private readonly vendorProductRepository: Repository<VendorProduct>,
@@ -79,7 +78,9 @@ export class AttachmentAccessService {
       return;
     }
     if (!query.referenceTable || !query.referenceId) {
-      throw new BadRequestException('referenceTable dan referenceId wajib diisi');
+      throw new BadRequestException(
+        'referenceTable dan referenceId wajib diisi',
+      );
     }
     await this.assertAccess(
       { referenceTable: query.referenceTable, referenceId: query.referenceId },
@@ -90,12 +91,18 @@ export class AttachmentAccessService {
     );
   }
 
-  async assertCanRead(reference: AttachmentReference, requestUserId: number | null): Promise<void> {
+  async assertCanRead(
+    reference: AttachmentReference,
+    requestUserId: number | null,
+  ): Promise<void> {
     const caller = await this.callerContextService.resolve(requestUserId);
     await this.assertAccess(reference, caller, 'read');
   }
 
-  async assertCanWrite(reference: AttachmentReference, requestUserId: number | null): Promise<void> {
+  async assertCanWrite(
+    reference: AttachmentReference,
+    requestUserId: number | null,
+  ): Promise<void> {
     const caller = await this.callerContextService.resolve(requestUserId);
     await this.assertAccess(reference, caller, 'write');
   }
@@ -109,7 +116,12 @@ export class AttachmentAccessService {
     if (caller.isAdmin) {
       return;
     }
-    const allowed = await this.isAllowed(reference, caller, mode, listingUnknownTable);
+    const allowed = await this.isAllowed(
+      reference,
+      caller,
+      mode,
+      listingUnknownTable,
+    );
     if (!allowed) {
       throw appForbidden('Anda tidak berhak mengakses lampiran ini');
     }
@@ -133,7 +145,10 @@ export class AttachmentAccessService {
 
     switch (referenceTable) {
       case 'vendor_profiles':
-        return caller.vendorProfileId !== null && caller.vendorProfileId === Number(referenceId);
+        return (
+          caller.vendorProfileId !== null &&
+          caller.vendorProfileId === Number(referenceId)
+        );
 
       case 'vendor_products': {
         const product = await this.vendorProductRepository.findOne({
@@ -173,7 +188,9 @@ export class AttachmentAccessService {
           where: { id: String(referenceId) },
           relations: { user: true },
         });
-        return !!document && Number(document.user?.id) === Number(caller.userId);
+        return (
+          !!document && Number(document.user?.id) === Number(caller.userId)
+        );
       }
 
       case 'order_payments': {
@@ -230,14 +247,18 @@ export class AttachmentAccessService {
     ].includes(referenceTable);
   }
 
-  private isOrderParticipant(order: Order | undefined, caller: CallerContext): boolean {
+  private isOrderParticipant(
+    order: Order | undefined,
+    caller: CallerContext,
+  ): boolean {
     if (!order) {
       return false;
     }
     return (
-      (caller.customerProfileId !== null && caller.customerProfileId === order.customer?.id) ||
-      (caller.vendorProfileId !== null && caller.vendorProfileId === order.vendor?.id)
+      (caller.customerProfileId !== null &&
+        caller.customerProfileId === order.customer?.id) ||
+      (caller.vendorProfileId !== null &&
+        caller.vendorProfileId === order.vendor?.id)
     );
   }
-
 }

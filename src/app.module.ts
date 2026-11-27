@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RolesModule } from './modules/master/roles/roles.module';
@@ -25,13 +27,21 @@ import { WeddingTasksModule } from './modules/master/wedding-tasks/wedding-tasks
 import { NotificationsModule } from './modules/public/notifications/notifications.module';
 import { OrderMessagesModule } from './modules/public/order-messages/order-messages.module';
 import { DashboardModule } from './modules/public/dashboard/dashboard.module';
+import { validateEnv } from './common/config/env.validation';
+import { buildThrottlerOptions } from './common/throttler/throttler.config';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+      // Wajib ada semua key penting; secret pendek = peringatan di dev, error di production.
+      validate: validateEnv,
     }),
+
+    // Rate limiting: limit global per-IP + limit ketat per (IP + email) di endpoint auth (@StrictThrottle).
+    // Storage in-memory — perlu Redis bila backend dijalankan >1 instance.
+    ThrottlerModule.forRoot(buildThrottlerOptions()),
 
     ScheduleModule.forRoot(),
 
@@ -42,6 +52,15 @@ import { DashboardModule } from './modules/public/dashboard/dashboard.module';
       username: process.env.DB_USERNAME,
       password: process.env.DB_PASSWORD,
       database: process.env.DB_DATABASE,
+      // TLS ke Postgres: DB_SSL=true (default mati agar env lama tetap jalan). DB_SSL_REJECT_UNAUTHORIZED=false
+      // hanya untuk server dengan sertifikat self-signed.
+      ssl:
+        process.env.DB_SSL === 'true'
+          ? {
+              rejectUnauthorized:
+                process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
+            }
+          : false,
       autoLoadEntities: true,
       synchronize: false,
     }),
@@ -91,6 +110,6 @@ import { DashboardModule } from './modules/public/dashboard/dashboard.module';
     DashboardModule,
   ],
   controllers: [],
-  providers: [],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

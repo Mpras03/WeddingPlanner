@@ -1,11 +1,11 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class FindAllCustomerProfileDto {
-
   @ApiPropertyOptional({
-    description: 'Filter berdasarkan fullName, city, atau province (partial match, case-insensitive)',
+    description:
+      'Filter berdasarkan fullName, city, atau province (partial match, case-insensitive)',
     example: '',
   })
   @IsOptional()
@@ -24,7 +24,7 @@ export class FindAllCustomerProfileDto {
   pageNumber?: number = 1;
 
   @ApiPropertyOptional({
-    description: 'Jumlah data per halaman',
+    description: 'Jumlah data per halaman (maks 100)',
     example: 10,
     default: 10,
   })
@@ -32,5 +32,6 @@ export class FindAllCustomerProfileDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   pageSize?: number = 10;
 }

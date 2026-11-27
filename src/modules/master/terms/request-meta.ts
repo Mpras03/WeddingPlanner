@@ -5,18 +5,14 @@ export interface RequestMeta {
   userAgent: string | null;
 }
 
-// FE memanggil backend lewat proxy Next (/backend-api), jadi IP asli user ada di
-// x-forwarded-for (entri pertama), bukan req.ip.
+// IP klien diambil dari req.ip. Header X-Forwarded-For TIDAK dibaca langsung (bisa dipalsukan siapa saja);
+// Express hanya mempercayainya lewat setting `trust proxy` (main.ts, env TRUST_PROXY, default "loopback"),
+// yaitu bila request datang dari proxy tepercaya seperti proxy Next.js (/backend-api).
 export function getRequestMeta(request: Request): RequestMeta {
-  const forwarded = request.headers['x-forwarded-for'];
-  const forwardedIp = (Array.isArray(forwarded) ? forwarded[0] : forwarded)
-    ?.split(',')[0]
-    ?.trim();
-  const ipAddress =
-    forwardedIp || request.ip || request.socket?.remoteAddress || null;
+  const ipAddress = request.ip || request.socket?.remoteAddress || null;
   const userAgent = request.headers['user-agent'] ?? null;
   return {
     ipAddress: ipAddress ? ipAddress.slice(0, 45) : null,
-    userAgent,
+    userAgent: userAgent ? userAgent.slice(0, 500) : null,
   };
 }

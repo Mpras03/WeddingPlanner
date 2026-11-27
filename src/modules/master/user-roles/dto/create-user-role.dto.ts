@@ -11,7 +11,8 @@ export class CreateUserRoleDto {
   roleId: number;
 
   @ApiPropertyOptional({
-    description: 'Apakah role ini menjadi role utama (primary) untuk user tersebut. Jika true, role primary lain milik user ini otomatis di-unset.',
+    description:
+      'Apakah role ini menjadi role utama (primary) untuk user tersebut. Jika true, role primary lain milik user ini otomatis di-unset.',
     example: false,
     default: false,
   })

@@ -5,11 +5,7 @@ import { NotificationsController } from './notifications.controller';
 import { Notification } from './entities/notification.entity';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      Notification,
-    ]),
-  ],
+  imports: [TypeOrmModule.forFeature([Notification])],
   providers: [NotificationsService],
   controllers: [NotificationsController],
   exports: [NotificationsService],

@@ -24,6 +24,7 @@ import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
 import { FindAllCustomerProfileDto } from './dto/find-all-customer-profile.dto';
 import { SaveCustomerProfileDto } from './dto/save-customer-profile.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { uploadLimits } from '../../../common/upload/upload-validation';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import {
   ApiGetAllCustomerProfile,
@@ -38,66 +39,60 @@ import {
 
 // Field file foto profil sengaja dipisah dari body JSON lainnya karena multipart/form-data
 // tidak bisa menampung part teks dan file di field bernama sama (sama seperti vendor-profile).
-const SAVE_CUSTOMER_PROFILE_FILE_FIELDS = FileFieldsInterceptor([
-  { name: 'avatarPhoto', maxCount: 1 },
-]);
+const SAVE_CUSTOMER_PROFILE_FILE_FIELDS = FileFieldsInterceptor(
+  [{ name: 'avatarPhoto', maxCount: 1 }],
+  { limits: uploadLimits(1) },
+);
 
 @ApiTags('Customer Profile')
 @ApiBearerAuth('JWT')
 @UseGuards(JwtAuthGuard)
 @Controller('customer-profile')
 export class CustomerProfileController {
-
   constructor(
     private readonly customerProfileService: CustomerProfileService,
   ) {}
 
   @Get()
-  @ResponseMessage("Success Get All Customer Profile")
+  @ResponseMessage('Success Get All Customer Profile')
   @ApiGetAllCustomerProfile()
-  findAll(
-    @Query() query: FindAllCustomerProfileDto,
-    @Req() request: Request,
-  ) {
+  findAll(@Query() query: FindAllCustomerProfileDto, @Req() request: Request) {
     const user = request.user as any;
     return this.customerProfileService.findAll(query, user?.userId ?? null);
   }
 
   @Get(':id')
-  @ResponseMessage("Success Get Customer Profile By Id")
+  @ResponseMessage('Success Get Customer Profile By Id')
   @ApiGetCustomerProfileById()
-  findOne(
-    @Param('id', ParseIntPipe) id: number,
-    @Req() request: Request,
-  ) {
+  findOne(@Param('id', ParseIntPipe) id: number, @Req() request: Request) {
     const user = request.user as any;
     return this.customerProfileService.findOne(id, user?.userId ?? null);
   }
 
   @Get('user/:userId')
-  @ResponseMessage("Success Get Customer Profile By User Id")
+  @ResponseMessage('Success Get Customer Profile By User Id')
   @ApiGetCustomerProfileByUserId()
   findByUserId(
     @Param('userId', ParseIntPipe) userId: number,
     @Req() request: Request,
   ) {
     const user = request.user as any;
-    return this.customerProfileService.findByUserId(userId, user?.userId ?? null);
+    return this.customerProfileService.findByUserId(
+      userId,
+      user?.userId ?? null,
+    );
   }
 
   @Post()
-  @ResponseMessage("Success Create Customer Profile")
+  @ResponseMessage('Success Create Customer Profile')
   @ApiCreateCustomerProfile()
-  create(
-    @Body() dto: CreateCustomerProfileDto,
-    @Req() request: Request,
-  ) {
+  create(@Body() dto: CreateCustomerProfileDto, @Req() request: Request) {
     const user = request.user as any;
     return this.customerProfileService.create(dto, user?.userId ?? null);
   }
 
   @Post('save-draft')
-  @ResponseMessage("Success Save Draft Customer Profile")
+  @ResponseMessage('Success Save Draft Customer Profile')
   @UseInterceptors(SAVE_CUSTOMER_PROFILE_FILE_FIELDS)
   @ApiConsumes('multipart/form-data')
   @ApiSaveDraftCustomerProfile()
@@ -107,11 +102,15 @@ export class CustomerProfileController {
     @Req() request: Request,
   ) {
     const user = request.user as any;
-    return this.customerProfileService.saveDraft(dto, files ?? {}, user?.userId ?? null);
+    return this.customerProfileService.saveDraft(
+      dto,
+      files ?? {},
+      user?.userId ?? null,
+    );
   }
 
   @Post('submit')
-  @ResponseMessage("Success Submit Customer Profile")
+  @ResponseMessage('Success Submit Customer Profile')
   @UseInterceptors(SAVE_CUSTOMER_PROFILE_FILE_FIELDS)
   @ApiConsumes('multipart/form-data')
   @ApiSubmitCustomerProfile()
@@ -121,11 +120,15 @@ export class CustomerProfileController {
     @Req() request: Request,
   ) {
     const user = request.user as any;
-    return this.customerProfileService.submit(dto, files ?? {}, user?.userId ?? null);
+    return this.customerProfileService.submit(
+      dto,
+      files ?? {},
+      user?.userId ?? null,
+    );
   }
 
   @Put(':id')
-  @ResponseMessage("Success Update Customer Profile")
+  @ResponseMessage('Success Update Customer Profile')
   @UseInterceptors(SAVE_CUSTOMER_PROFILE_FILE_FIELDS)
   @ApiConsumes('multipart/form-data')
   @ApiUpdateCustomerProfile()
@@ -136,19 +139,20 @@ export class CustomerProfileController {
     @Req() request: Request,
   ) {
     const user = request.user as any;
-    return this.customerProfileService.update(id, dto, files ?? {}, user?.userId ?? null);
+    return this.customerProfileService.update(
+      id,
+      dto,
+      files ?? {},
+      user?.userId ?? null,
+    );
   }
 
   @Delete(':id')
-  @ResponseMessage("Success Delete Customer Profile")
+  @ResponseMessage('Success Delete Customer Profile')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiDeleteCustomerProfile()
-  remove(
-    @Param('id', ParseIntPipe) id: number,
-    @Req() request: Request,
-  ) {
+  remove(@Param('id', ParseIntPipe) id: number, @Req() request: Request) {
     const user = request.user as any;
     return this.customerProfileService.remove(id, user?.userId ?? null);
   }
-
 }

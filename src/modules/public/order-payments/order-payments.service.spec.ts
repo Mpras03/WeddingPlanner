@@ -187,9 +187,14 @@ describe('OrderPaymentsService', () => {
         makePayment(OrderPaymentStatus.WAITING_PAYMENT),
       );
       callerContextService.resolve.mockResolvedValue(CUSTOMER);
-      const fakeImage = { ...file, buffer: Buffer.from('bukan gambar') } as Express.Multer.File;
+      const fakeImage = {
+        ...file,
+        buffer: Buffer.from('bukan gambar'),
+      } as Express.Multer.File;
 
-      await expect(service.submitProof('7', fakeImage, 4)).rejects.toMatchObject({
+      await expect(
+        service.submitProof('7', fakeImage, 4),
+      ).rejects.toMatchObject({
         response: { statusCode: 400, code: 'INVALID_FILE_TYPE' },
       });
       expect(attachmentService.create).not.toHaveBeenCalled();
@@ -212,7 +217,10 @@ describe('OrderPaymentsService', () => {
         makePayment(OrderPaymentStatus.WAITING_PAYMENT),
       );
       callerContextService.resolve.mockResolvedValue(CUSTOMER);
-      const bigFile: Express.Multer.File = { ...file, size: 5 * 1024 * 1024 + 1 };
+      const bigFile: Express.Multer.File = {
+        ...file,
+        size: 5 * 1024 * 1024 + 1,
+      };
 
       await expect(service.submitProof('7', bigFile, 4)).rejects.toMatchObject({
         response: { statusCode: 400, code: 'FILE_TOO_LARGE' },

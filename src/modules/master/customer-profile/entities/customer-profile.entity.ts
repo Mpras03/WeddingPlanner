@@ -18,7 +18,6 @@ const bigintTransformer: ValueTransformer = {
 
 @Entity({ name: 'customer_profiles', schema: 'master' })
 export class CustomerProfile {
-
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -210,5 +209,4 @@ export class CustomerProfile {
     nullable: true,
   })
   budgetPriorities: string | null;
-
 }

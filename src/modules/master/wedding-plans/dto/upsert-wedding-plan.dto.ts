@@ -11,7 +11,8 @@ export class UpsertWeddingPlanDto {
   traditional?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Sertakan tugas template khusus acara outdoor (mis. rencana cadangan hujan)',
+    description:
+      'Sertakan tugas template khusus acara outdoor (mis. rencana cadangan hujan)',
     example: false,
   })
   @IsOptional()
@@ -19,7 +20,8 @@ export class UpsertWeddingPlanDto {
   outdoor?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Sertakan tugas template khusus koordinasi dengan Wedding Organizer',
+    description:
+      'Sertakan tugas template khusus koordinasi dengan Wedding Organizer',
     example: false,
   })
   @IsOptional()

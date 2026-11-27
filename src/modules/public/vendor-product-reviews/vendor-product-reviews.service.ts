@@ -13,6 +13,7 @@ import { CustomerProfile } from '../../master/customer-profile/entities/customer
 import { CreateVendorProductReviewDto } from './dto/create-vendor-product-review.dto';
 import { FindAllVendorProductReviewDto } from './dto/find-all-vendor-product-review.dto';
 import { AttachmentService } from '../../master/attachment/attachment.service';
+import { toPublicVendor } from '../../master/vendor-profile/vendor-public.mapper';
 import {
   AppErrorCode,
   appConflict,
@@ -31,7 +32,6 @@ const REVIEW_PHOTO_ATTACHMENT_CATEGORY = 'review_photo';
 
 @Injectable()
 export class VendorProductReviewsService {
-
   private readonly logger = new Logger(VendorProductReviewsService.name);
 
   constructor(
@@ -53,31 +53,42 @@ export class VendorProductReviewsService {
   // active=true yang ditampilkan/dihitung — ulasan yang dinonaktifkan/dimoderasi disembunyikan
   // sepenuhnya (baik dari listing maupun dari ratingBreakdown).
   async findAll(query: FindAllVendorProductReviewDto) {
-
-    const { vendorProductId, vendorId, customerId, orderId, rating, pageNumber = 1, pageSize = 10 } = query;
+    const {
+      vendorProductId,
+      vendorId,
+      customerId,
+      orderId,
+      rating,
+      pageNumber = 1,
+      pageSize = 10,
+    } = query;
 
     const baseWhere: FindOptionsWhere<VendorProductReview> = {
       active: true,
-      ...(vendorProductId ? { vendorProduct: { id: String(vendorProductId) } } : {}),
+      ...(vendorProductId
+        ? { vendorProduct: { id: String(vendorProductId) } }
+        : {}),
       ...(vendorId ? { vendor: { id: vendorId } } : {}),
       ...(customerId ? { customer: { id: customerId } } : {}),
       ...(orderId ? { order: { id: String(orderId) } } : {}),
     };
 
-    const [data, total] = await this.vendorProductReviewRepository.findAndCount({
-      where: { ...baseWhere, ...(rating ? { rating } : {}) },
-      relations: {
-        order: true,
-        customer: true,
-        vendor: true,
-        vendorProduct: true,
+    const [data, total] = await this.vendorProductReviewRepository.findAndCount(
+      {
+        where: { ...baseWhere, ...(rating ? { rating } : {}) },
+        relations: {
+          order: true,
+          customer: true,
+          vendor: true,
+          vendorProduct: true,
+        },
+        order: {
+          id: 'DESC',
+        },
+        skip: (pageNumber - 1) * pageSize,
+        take: pageSize,
       },
-      order: {
-        id: 'DESC',
-      },
-      skip: (pageNumber - 1) * pageSize,
-      take: pageSize,
-    });
+    );
 
     const dataWithImages = await Promise.all(
       data.map((review) => this.attachImageIds(review)),
@@ -142,7 +153,10 @@ export class VendorProductReviewsService {
       where: { order: { id: order.id } },
     });
     if (existing) {
-      throw appConflict(AppErrorCode.DUPLICATE_REVIEW, 'Order ini sudah pernah diulas');
+      throw appConflict(
+        AppErrorCode.DUPLICATE_REVIEW,
+        'Order ini sudah pernah diulas',
+      );
     }
 
     const review = this.vendorProductReviewRepository.create({
@@ -164,12 +178,19 @@ export class VendorProductReviewsService {
       saved = await this.vendorProductReviewRepository.save(review);
     } catch (error: any) {
       if (error?.code === PG_UNIQUE_VIOLATION) {
-        throw appConflict(AppErrorCode.DUPLICATE_REVIEW, 'Order ini sudah pernah diulas');
+        throw appConflict(
+          AppErrorCode.DUPLICATE_REVIEW,
+          'Order ini sudah pernah diulas',
+        );
       }
       throw error;
     }
 
-    await this.attachReviewImages(saved.id, files.images ?? [], String(requestUserId));
+    await this.attachReviewImages(
+      saved.id,
+      files.images ?? [],
+      String(requestUserId),
+    );
 
     return await this.findOne(saved.id);
   }
@@ -210,7 +231,13 @@ export class VendorProductReviewsService {
       where: baseWhere,
     });
 
-    const breakdown: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    const breakdown: Record<1 | 2 | 3 | 4 | 5, number> = {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+    };
     for (const review of reviews) {
       const rating = review.rating as 1 | 2 | 3 | 4 | 5;
       if (breakdown[rating] !== undefined) {
@@ -232,8 +259,30 @@ export class VendorProductReviewsService {
     });
 
     return {
-      ...review,
+      ...this.toPublicReview(review),
       imageAttachmentIds: images.data.map((attachment) => attachment.id),
+    };
+  }
+  //========================================================================================
+
+  //============================ HELPER: BATASI RELASI REVIEW KE FIELD PUBLIK ==============================
+  // Ulasan terlihat oleh semua user yang login, jadi relasi hanya membawa field yang ditampilkan FE:
+  // customer -> {id, fullName}, order -> {id, orderNumber}, vendorProduct -> {id, name}, vendor -> profil publik.
+  // Tanggal lahir, alamat, lokasi/anggaran pernikahan, catatan & lokasi acara order, data kontak vendor,
+  // dan relasi user tidak pernah ikut terkirim.
+  private toPublicReview(review: VendorProductReview) {
+    return {
+      ...review,
+      order: review.order
+        ? { id: review.order.id, orderNumber: review.order.orderNumber }
+        : null,
+      customer: review.customer
+        ? { id: review.customer.id, fullName: review.customer.fullName }
+        : null,
+      vendor: toPublicVendor(review.vendor),
+      vendorProduct: review.vendorProduct
+        ? { id: review.vendorProduct.id, name: review.vendorProduct.name }
+        : null,
     };
   }
   //========================================================================================
@@ -241,7 +290,12 @@ export class VendorProductReviewsService {
   private async getReviewOrThrow(id: string): Promise<VendorProductReview> {
     const review = await this.vendorProductReviewRepository.findOne({
       where: { id },
-      relations: { order: true, customer: true, vendor: true, vendorProduct: true },
+      relations: {
+        order: true,
+        customer: true,
+        vendor: true,
+        vendorProduct: true,
+      },
     });
 
     if (!review) {
@@ -250,5 +304,4 @@ export class VendorProductReviewsService {
 
     return review;
   }
-
 }

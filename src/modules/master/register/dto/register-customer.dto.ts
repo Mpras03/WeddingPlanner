@@ -1,15 +1,24 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { Equals, IsEmail, IsInt, IsNotEmpty, IsPositive, IsString } from 'class-validator';
+import {
+  Equals,
+  IsEmail,
+  IsInt,
+  IsNotEmpty,
+  IsPositive,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class RegisterCustomerDto {
-
   @ApiProperty({
     example: 'Jane Doe',
   })
   @Transform(({ value }) => value?.trim())
   @IsString()
   @IsNotEmpty()
+  @MaxLength(255)
+  @MaxLength(255)
   fullname: string;
 
   @ApiProperty({
@@ -18,6 +27,8 @@ export class RegisterCustomerDto {
   @Transform(({ value }) => value?.trim())
   @IsEmail()
   @IsNotEmpty()
+  @MaxLength(255)
+  @MaxLength(255)
   email: string;
 
   @ApiProperty({
@@ -26,38 +37,47 @@ export class RegisterCustomerDto {
   @Transform(({ value }) => value?.trim())
   @IsString()
   @IsNotEmpty()
+  @MaxLength(20)
+  @MaxLength(20)
   phoneNumber: string;
 
   @ApiProperty({
-    description: 'Password dalam bentuk cipherText hasil dari POST /cryptography/encrypt',
+    description:
+      'Password dalam bentuk cipherText hasil dari POST /cryptography/encrypt',
     example: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(512)
+  @MaxLength(512)
   password: string;
 
   @ApiProperty({
-    description: 'Konfirmasi password, juga dalam bentuk cipherText hasil dari POST /cryptography/encrypt',
+    description:
+      'Konfirmasi password, juga dalam bentuk cipherText hasil dari POST /cryptography/encrypt',
     example: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(512)
+  @MaxLength(512)
   confirmPassword: string;
 
   @ApiProperty({
-    description: 'Wajib true — user mencentang persetujuan syarat dan ketentuan',
+    description:
+      'Wajib true — user mencentang persetujuan syarat dan ketentuan',
     example: true,
   })
   @Equals(true, { message: 'Anda wajib menyetujui syarat dan ketentuan' })
   acceptedTerms: boolean;
 
   @ApiProperty({
-    description: 'id S&K aktif dari GET /terms/active/:type yang ditampilkan ke user',
+    description:
+      'id S&K aktif dari GET /terms/active/:type yang ditampilkan ke user',
     example: 1,
   })
   @Type(() => Number)
   @IsInt()
   @IsPositive()
   termsVersionId: number;
-
 }

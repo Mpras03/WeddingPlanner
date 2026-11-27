@@ -11,7 +11,10 @@ import {
   ApiNotFoundResponse,
 } from '@nestjs/swagger';
 import { OrderPaymentType, OrderStatus } from '../order-status.enum';
-import { OrderPaymentInstallment, OrderPaymentStatus } from '../../order-payments/order-payment.enum';
+import {
+  OrderPaymentInstallment,
+  OrderPaymentStatus,
+} from '../../order-payments/order-payment.enum';
 
 const sampleOrder = {
   id: '1',
@@ -101,7 +104,8 @@ const alreadyProcessedOrderResponse = ApiConflictResponse({
     example: {
       statusCode: 409,
       error: 'Conflict',
-      message: 'Pesanan ini sudah diproses oleh permintaan lain, silakan muat ulang halaman',
+      message:
+        'Pesanan ini sudah diproses oleh permintaan lain, silakan muat ulang halaman',
       code: 'ORDER_ALREADY_PROCESSED',
     },
   },
@@ -169,7 +173,8 @@ export function ApiFindAllOrder() {
       },
     }),
     ApiForbiddenResponse({
-      description: 'customerId/vendorId yang dikirim bukan milik caller sendiri',
+      description:
+        'customerId/vendorId yang dikirim bukan milik caller sendiri',
       schema: {
         example: {
           statusCode: 403,
@@ -199,7 +204,8 @@ export function ApiFindOneOrder() {
       },
     }),
     ApiForbiddenResponse({
-      description: 'Caller bukan customer pemilik order maupun vendor penerima order ini',
+      description:
+        'Caller bukan customer pemilik order maupun vendor penerima order ini',
       schema: {
         example: {
           statusCode: 403,
@@ -263,7 +269,8 @@ export function ApiCreateOrder() {
       },
     }),
     ApiNotFoundResponse({
-      description: 'Customer profile milik user yang login, atau vendor product yang dipesan, tidak ditemukan',
+      description:
+        'Customer profile milik user yang login, atau vendor product yang dipesan, tidak ditemukan',
       schema: {
         example: {
           statusCode: 404,
@@ -280,7 +287,8 @@ export function ApiConfirmOrder() {
     alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Konfirmasi Order (vendor menerima)',
-      description: 'Vendor menerima pesanan yang sedang menunggu konfirmasi (WAITING_VENDOR_CONFIRMATION → CONFIRMED).',
+      description:
+        'Vendor menerima pesanan yang sedang menunggu konfirmasi (WAITING_VENDOR_CONFIRMATION → CONFIRMED).',
     }),
     ApiOkResponse({
       description: 'Berhasil mengonfirmasi order',
@@ -288,7 +296,11 @@ export function ApiConfirmOrder() {
         example: {
           statusCode: 200,
           message: 'Success Confirm Order',
-          data: { ...sampleAggregatedOrder, status: OrderStatus.CONFIRMED, confirmedAt: '2026-08-02T11:00:00.000Z' },
+          data: {
+            ...sampleAggregatedOrder,
+            status: OrderStatus.CONFIRMED,
+            confirmedAt: '2026-08-02T11:00:00.000Z',
+          },
         },
       },
     }),
@@ -330,14 +342,18 @@ export function ApiRejectOrder() {
     alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Tolak Order (vendor menolak)',
-      description: 'Vendor menolak pesanan yang sedang menunggu konfirmasi (WAITING_VENDOR_CONFIRMATION → REJECTED_BY_VENDOR).',
+      description:
+        'Vendor menolak pesanan yang sedang menunggu konfirmasi (WAITING_VENDOR_CONFIRMATION → REJECTED_BY_VENDOR).',
     }),
     ApiBody({
       schema: {
         type: 'object',
         required: ['rejectReason'],
         properties: {
-          rejectReason: { type: 'string', example: 'Tanggal yang diminta sudah penuh' },
+          rejectReason: {
+            type: 'string',
+            example: 'Tanggal yang diminta sudah penuh',
+          },
         },
       },
     }),
@@ -400,11 +416,13 @@ const orderNotFoundResponse = ApiNotFoundResponse({
 });
 
 const orderTransitionBadRequestResponse = ApiBadRequestResponse({
-  description: 'Order tidak sedang berada di status yang bisa berpindah ke status tujuan',
+  description:
+    'Order tidak sedang berada di status yang bisa berpindah ke status tujuan',
   schema: {
     example: {
       statusCode: 400,
-      message: 'Order tidak bisa berpindah dari status CONFIRMED ke IN_PROGRESS',
+      message:
+        'Order tidak bisa berpindah dari status CONFIRMED ke IN_PROGRESS',
       error: 'Bad Request',
     },
   },
@@ -415,7 +433,8 @@ export function ApiStartOrder() {
     alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Mulai Kerjakan Order (vendor)',
-      description: 'Vendor menandai order mulai dikerjakan (CONFIRMED → IN_PROGRESS).',
+      description:
+        'Vendor menandai order mulai dikerjakan (CONFIRMED → IN_PROGRESS).',
     }),
     ApiOkResponse({
       description: 'Berhasil memulai order',
@@ -456,7 +475,10 @@ export function ApiDeliverOrder() {
         example: {
           statusCode: 200,
           message: 'Success Deliver Order',
-          data: { ...sampleAggregatedOrder, status: OrderStatus.WAITING_CUSTOMER_CONFIRMATION },
+          data: {
+            ...sampleAggregatedOrder,
+            status: OrderStatus.WAITING_CUSTOMER_CONFIRMATION,
+          },
         },
       },
     }),
@@ -489,16 +511,22 @@ export function ApiCompleteOrder() {
         example: {
           statusCode: 200,
           message: 'Success Complete Order',
-          data: { ...sampleAggregatedOrder, status: OrderStatus.COMPLETED, completedAt: '2026-08-03T10:00:00.000Z' },
+          data: {
+            ...sampleAggregatedOrder,
+            status: OrderStatus.COMPLETED,
+            completedAt: '2026-08-03T10:00:00.000Z',
+          },
         },
       },
     }),
     ApiBadRequestResponse({
-      description: 'Order belum berada di status yang tepat, atau masih ada sisa tagihan yang belum lunas',
+      description:
+        'Order belum berada di status yang tepat, atau masih ada sisa tagihan yang belum lunas',
       schema: {
         example: {
           statusCode: 400,
-          message: 'Masih ada sisa tagihan yang belum lunas, order belum bisa diselesaikan',
+          message:
+            'Masih ada sisa tagihan yang belum lunas, order belum bisa diselesaikan',
           error: 'Bad Request',
         },
       },
@@ -522,13 +550,17 @@ export function ApiCancelOrder() {
     alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Batalkan Order (customer)',
-      description: 'Customer membatalkan order miliknya sendiri (PENDING_PAYMENT atau CONFIRMED → CANCELLED).',
+      description:
+        'Customer membatalkan order miliknya sendiri (PENDING_PAYMENT atau CONFIRMED → CANCELLED).',
     }),
     ApiBody({
       schema: {
         type: 'object',
         properties: {
-          reason: { type: 'string', example: 'Berubah rencana, tidak jadi menggunakan vendor ini' },
+          reason: {
+            type: 'string',
+            example: 'Berubah rencana, tidak jadi menggunakan vendor ini',
+          },
         },
       },
     }),
@@ -570,7 +602,10 @@ export function ApiDisputeOrder() {
         type: 'object',
         required: ['reason'],
         properties: {
-          reason: { type: 'string', example: 'Vendor tidak hadir sesuai jadwal yang disepakati' },
+          reason: {
+            type: 'string',
+            example: 'Vendor tidak hadir sesuai jadwal yang disepakati',
+          },
         },
       },
     }),
@@ -580,13 +615,18 @@ export function ApiDisputeOrder() {
         example: {
           statusCode: 200,
           message: 'Success Dispute Order',
-          data: { ...sampleAggregatedOrder, status: OrderStatus.DISPUTED, rejectReason: 'Vendor tidak hadir sesuai jadwal yang disepakati' },
+          data: {
+            ...sampleAggregatedOrder,
+            status: OrderStatus.DISPUTED,
+            rejectReason: 'Vendor tidak hadir sesuai jadwal yang disepakati',
+          },
         },
       },
     }),
     orderTransitionBadRequestResponse,
     ApiForbiddenResponse({
-      description: 'Caller bukan customer pemilik order maupun vendor penerima order ini',
+      description:
+        'Caller bukan customer pemilik order maupun vendor penerima order ini',
       schema: {
         example: {
           statusCode: 403,
@@ -604,7 +644,8 @@ export function ApiResolveDisputeOrder() {
     alreadyProcessedOrderResponse,
     ApiOperation({
       summary: 'Selesaikan Sengketa (admin saja)',
-      description: 'Menutup sengketa (DISPUTED → COMPLETED atau CANCELLED, tergantung hasil mediasi). Non-admin → 403 code ADMIN_ONLY.',
+      description:
+        'Menutup sengketa (DISPUTED → COMPLETED atau CANCELLED, tergantung hasil mediasi). Non-admin → 403 code ADMIN_ONLY.',
     }),
     ApiForbiddenResponse({
       description: 'Caller bukan admin',
@@ -622,8 +663,16 @@ export function ApiResolveDisputeOrder() {
         type: 'object',
         required: ['status'],
         properties: {
-          status: { type: 'string', enum: [OrderStatus.COMPLETED, OrderStatus.CANCELLED], example: OrderStatus.COMPLETED },
-          note: { type: 'string', example: 'Vendor sudah menyelesaikan kewajiban sesuai kesepakatan, sengketa ditutup' },
+          status: {
+            type: 'string',
+            enum: [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+            example: OrderStatus.COMPLETED,
+          },
+          note: {
+            type: 'string',
+            example:
+              'Vendor sudah menyelesaikan kewajiban sesuai kesepakatan, sengketa ditutup',
+          },
         },
       },
     }),
@@ -660,7 +709,8 @@ export function ApiCreateRemainingPayment() {
       },
     }),
     ApiBadRequestResponse({
-      description: 'Belum ada pembayaran yang lunas, atau order sudah lunas sepenuhnya',
+      description:
+        'Belum ada pembayaran yang lunas, atau order sudah lunas sepenuhnya',
       schema: {
         example: {
           statusCode: 400,
@@ -684,7 +734,8 @@ export function ApiCreateRemainingPayment() {
       schema: {
         example: {
           statusCode: 409,
-          message: 'Tagihan pelunasan untuk order ini sudah pernah dibuat — kalau sebelumnya ditolak, submit ulang bukti transfer lewat endpoint proof',
+          message:
+            'Tagihan pelunasan untuk order ini sudah pernah dibuat — kalau sebelumnya ditolak, submit ulang bukti transfer lewat endpoint proof',
           error: 'Conflict',
         },
       },

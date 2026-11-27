@@ -1,4 +1,8 @@
-import { Injectable, BadRequestException, InternalServerErrorException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -39,7 +43,11 @@ export class CryptographyService {
       const iv = Buffer.from(ivPart, 'base64');
       const encrypted = Buffer.from(encryptedPart, 'base64');
 
-      const decipher = crypto.createDecipheriv(this.algorithm, this.secretKey, iv);
+      const decipher = crypto.createDecipheriv(
+        this.algorithm,
+        this.secretKey,
+        iv,
+      );
       const decrypted = Buffer.concat([
         decipher.update(encrypted),
         decipher.final(),

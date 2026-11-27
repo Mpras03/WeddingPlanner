@@ -11,11 +11,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      OrderPayment,
-      OrderPaymentProof,
-      Order,
-    ]),
+    TypeOrmModule.forFeature([OrderPayment, OrderPaymentProof, Order]),
     CallerContextModule,
     AttachmentModule,
     NotificationsModule,

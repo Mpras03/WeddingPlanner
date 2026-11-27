@@ -11,11 +11,7 @@ import { CallerContextModule } from '../../../common/auth/caller-context.module'
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      UserRole,
-      User,
-      Role,
-    ]),
+    TypeOrmModule.forFeature([UserRole, User, Role]),
     CallerContextModule,
   ],
   controllers: [UserRolesController],

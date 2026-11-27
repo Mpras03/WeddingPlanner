@@ -26,6 +26,7 @@ export class CreateParameterDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   description?: string;
 
   @ApiPropertyOptional({

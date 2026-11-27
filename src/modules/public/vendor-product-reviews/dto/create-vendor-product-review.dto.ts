@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -14,7 +15,8 @@ import {
 // dipercaya dari body, supaya customer tidak bisa membuat ulasan atas nama order milik orang lain.
 export class CreateVendorProductReviewDto {
   @ApiProperty({
-    description: 'Id order yang diulas — order ini harus milik sendiri dan berstatus COMPLETED',
+    description:
+      'Id order yang diulas — order ini harus milik sendiri dan berstatus COMPLETED',
     example: 1,
   })
   @Type(() => Number)
@@ -35,5 +37,6 @@ export class CreateVendorProductReviewDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   comment?: string;
 }

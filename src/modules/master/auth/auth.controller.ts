@@ -1,4 +1,13 @@
-import { Body, Controller, Post, Get, Req, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Post,
+  Get,
+  Req,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -10,6 +19,7 @@ import type { Request } from 'express';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import type { AuthenticatedUser } from './strategies/jwt.strategy';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
+import { StrictThrottle } from '../../../common/throttler/strict-throttle.decorator';
 import {
   ApiLogin,
   ApiLogout,
@@ -23,15 +33,13 @@ import {
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-
-  constructor(
-    private readonly authService: AuthService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
   //===================================== ENDPOINT LOGIN ====================================
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ResponseMessage("Success Login")
+  @ResponseMessage('Success Login')
+  @StrictThrottle(10, 60_000)
   @ApiLogin()
   login(
     @Body()
@@ -58,6 +66,7 @@ export class AuthController {
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Success Verify OTP')
+  @StrictThrottle(10, 60_000)
   @ApiVerifyOtp()
   verifyOtp(
     @Body()
@@ -71,6 +80,7 @@ export class AuthController {
   @Post('resend-otp')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Success Resend OTP')
+  @StrictThrottle(5, 600_000)
   @ApiResendOtp()
   resendOtp(
     @Body()
@@ -84,6 +94,7 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Success Forgot Password')
+  @StrictThrottle(5, 600_000)
   @ApiForgotPassword()
   forgotPassword(
     @Body()
@@ -97,6 +108,7 @@ export class AuthController {
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Success Change Password')
+  @StrictThrottle(10, 60_000)
   @ApiChangePassword()
   changePassword(
     @Body()
@@ -108,7 +120,7 @@ export class AuthController {
 
   //===================================== GET PROFILE =======================================
   @Get('profile')
-  @ResponseMessage("Success Get Profile")
+  @ResponseMessage('Success Get Profile')
   @UseGuards(JwtAuthGuard)
   @ApiProfile()
   profile(@Req() request: Request) {
@@ -117,5 +129,4 @@ export class AuthController {
   }
 
   //========================================================================================
-
 }

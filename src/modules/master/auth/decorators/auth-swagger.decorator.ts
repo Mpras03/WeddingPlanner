@@ -6,6 +6,8 @@ import {
   ApiUnauthorizedResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiForbiddenResponse,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import { LoginDto } from '../dto/login.dto';
 import { VerifyOtpDto } from '../dto/verify-otp.dto';
@@ -18,7 +20,8 @@ export function ApiLogin() {
   return applyDecorators(
     ApiOperation({
       summary: 'Login',
-      description: 'Field "password" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt',
+      description:
+        'Field "password" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt. Login ditolak bila akun nonaktif (401, code ACCOUNT_INACTIVE) atau email belum diverifikasi (403, code EMAIL_NOT_VERIFIED) — pesan khusus itu hanya muncul setelah password terbukti benar. Dibatasi rate limit (429).',
     }),
     ApiBody({
       type: LoginDto,
@@ -39,7 +42,8 @@ export function ApiLogin() {
           statusCode: 200,
           message: 'Success Login',
           data: {
-            access_token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEsImVtYWlsIjoiam9obmRvZUBleGFtcGxlLmNvbSJ9.abc123signature',
+            access_token:
+              'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEsImVtYWlsIjoiam9obmRvZUBleGFtcGxlLmNvbSJ9.abc123signature',
             user: {
               id: 1,
               email: 'johndoe@example.com',
@@ -61,7 +65,8 @@ export function ApiLogin() {
       },
     }),
     ApiUnauthorizedResponse({
-      description: 'Email atau password salah',
+      description:
+        'Email atau password salah, atau akun nonaktif (code ACCOUNT_INACTIVE)',
       schema: {
         example: {
           statusCode: 401,
@@ -69,6 +74,23 @@ export function ApiLogin() {
           error: 'Unauthorized',
         },
       },
+    }),
+    ApiForbiddenResponse({
+      description:
+        'Email belum diverifikasi (code EMAIL_NOT_VERIFIED) — arahkan user ke verifikasi OTP register',
+      schema: {
+        example: {
+          statusCode: 403,
+          error: 'Forbidden',
+          message:
+            'Email belum diverifikasi, silakan verifikasi email Anda terlebih dahulu',
+          code: 'EMAIL_NOT_VERIFIED',
+        },
+      },
+    }),
+    ApiTooManyRequestsResponse({
+      description:
+        'Terlalu banyak percobaan login, coba lagi beberapa saat lagi',
     }),
   );
 }
@@ -92,7 +114,8 @@ export function ApiLogout() {
       },
     }),
     ApiUnauthorizedResponse({
-      description: 'Token tidak ada, tidak valid, expired, atau sudah di-logout',
+      description:
+        'Token tidak ada, tidak valid, expired, atau sudah di-logout',
     }),
   );
 }
@@ -101,7 +124,8 @@ export function ApiVerifyOtp() {
   return applyDecorators(
     ApiOperation({
       summary: 'Verify OTP',
-      description: 'Verifikasi kode OTP yang dikirim ke email user, sesuai dengan purpose tertentu (mis. register, forgot_password).',
+      description:
+        'Verifikasi kode OTP yang dikirim ke email user, sesuai dengan purpose tertentu (mis. register, forgot_password). Maksimal 5 tebakan per kode OTP. Untuk purpose forgot_password, respons berisi resetToken (berlaku singkat, sekali pakai) yang WAJIB dikirim ke POST /auth/change-password.',
     }),
     ApiBody({
       type: VerifyOtpDto,
@@ -124,14 +148,17 @@ export function ApiVerifyOtp() {
           message: 'Success Verify OTP',
           data: {
             email: 'johndoe@example.com',
-            purpose: OtpPurpose.REGISTER,
+            purpose: OtpPurpose.FORGOT_PASSWORD,
             verified: true,
+            resetToken:
+              'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEsIm90cElkIjoxMn0.signature (hanya untuk purpose forgot_password)',
           },
         },
       },
     }),
     ApiBadRequestResponse({
-      description: 'Kode OTP salah, kedaluwarsa, sudah digunakan, atau terlalu banyak percobaan',
+      description:
+        'Kode OTP salah, kedaluwarsa, sudah digunakan, atau terlalu banyak percobaan',
       schema: {
         example: {
           statusCode: 400,
@@ -140,6 +167,9 @@ export function ApiVerifyOtp() {
         },
       },
     }),
+    ApiTooManyRequestsResponse({
+      description: 'Terlalu banyak permintaan (rate limit)',
+    }),
   );
 }
 
@@ -147,7 +177,8 @@ export function ApiResendOtp() {
   return applyDecorators(
     ApiOperation({
       summary: 'Resend OTP',
-      description: 'Mengirim ulang kode OTP baru ke email user untuk purpose tertentu. OTP aktif sebelumnya (jika ada) otomatis dinonaktifkan sebelum kode baru dikirim.',
+      description:
+        'Mengirim ulang kode OTP baru ke email user untuk purpose tertentu. Respons selalu sukses generik walau email tidak terdaftar (anti user enumeration). Jeda minimal 60 detik antar pengiriman (429 OTP_COOLDOWN) dan maksimal 5 pengiriman per jam (429 OTP_QUOTA_EXCEEDED).',
     }),
     ApiBody({
       type: ResendOtpDto,
@@ -175,13 +206,15 @@ export function ApiResendOtp() {
         },
       },
     }),
-    ApiBadRequestResponse({
-      description: 'Email tidak ditemukan',
+    ApiTooManyRequestsResponse({
+      description:
+        'Cooldown 60 detik belum lewat (code OTP_COOLDOWN) atau kuota per jam habis (code OTP_QUOTA_EXCEEDED)',
       schema: {
         example: {
-          statusCode: 400,
-          message: 'Email tidak ditemukan',
-          error: 'Bad Request',
+          statusCode: 429,
+          error: 'Too Many Requests',
+          message: 'Tunggu 60 detik sebelum meminta kode OTP baru',
+          code: 'OTP_COOLDOWN',
         },
       },
     }),
@@ -192,7 +225,8 @@ export function ApiForgotPassword() {
   return applyDecorators(
     ApiOperation({
       summary: 'Forgot Password',
-      description: 'Mengirim kode OTP purpose forgot_password ke email user. Menggunakan mekanisme yang sama seperti resend OTP, OTP aktif sebelumnya (jika ada) otomatis dinonaktifkan sebelum kode baru dikirim.',
+      description:
+        'Mengirim kode OTP purpose forgot_password ke email user. Respons selalu sukses generik walau email tidak terdaftar; cooldown & kuota sama seperti resend OTP.',
     }),
     ApiBody({
       type: ForgotPasswordDto,
@@ -219,15 +253,9 @@ export function ApiForgotPassword() {
         },
       },
     }),
-    ApiBadRequestResponse({
-      description: 'Email tidak ditemukan',
-      schema: {
-        example: {
-          statusCode: 400,
-          message: 'Email tidak ditemukan',
-          error: 'Bad Request',
-        },
-      },
+    ApiTooManyRequestsResponse({
+      description:
+        'Cooldown (OTP_COOLDOWN) / kuota (OTP_QUOTA_EXCEEDED) / rate limit',
     }),
   );
 }
@@ -236,7 +264,8 @@ export function ApiChangePassword() {
   return applyDecorators(
     ApiOperation({
       summary: 'Change Password',
-      description: 'Mengubah password user setelah OTP forgot_password berhasil diverifikasi lewat POST /auth/verify-otp. Field password harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt.',
+      description:
+        'Mengubah password user. Wajib membawa resetToken dari POST /auth/verify-otp (purpose forgot_password); user diambil dari token, bukan dari email di body. Token sekali pakai. Setelah password diganti, semua sesi/token login lama otomatis tidak berlaku. Field password harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt.',
     }),
     ApiBody({
       type: ChangePasswordDto,
@@ -244,9 +273,11 @@ export function ApiChangePassword() {
         example1: {
           summary: 'Contoh request change password',
           value: {
-            email: 'johndoe@example.com',
+            resetToken:
+              'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjEsIm90cElkIjoxMn0.signature',
             newPassword: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
-            confirmNewPassword: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
+            confirmNewPassword:
+              'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
           },
         },
       },
@@ -265,14 +296,20 @@ export function ApiChangePassword() {
       },
     }),
     ApiBadRequestResponse({
-      description: 'Belum ada verifikasi OTP forgot_password yang valid, atau password tidak sama/tidak kuat',
+      description:
+        'resetToken tidak valid/kedaluwarsa/sudah dipakai (code RESET_TOKEN_INVALID), atau password tidak sama/tidak kuat',
       schema: {
         example: {
           statusCode: 400,
-          message: 'Verifikasi OTP forgot password diperlukan dan belum kedaluwarsa sebelum mengubah password',
           error: 'Bad Request',
+          message:
+            'Sesi reset password tidak valid atau sudah kedaluwarsa, silakan ulangi verifikasi OTP',
+          code: 'RESET_TOKEN_INVALID',
         },
       },
+    }),
+    ApiTooManyRequestsResponse({
+      description: 'Terlalu banyak permintaan (rate limit)',
     }),
   );
 }

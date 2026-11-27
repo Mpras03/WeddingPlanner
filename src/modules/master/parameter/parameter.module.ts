@@ -7,7 +7,10 @@ import { ParameterDetail } from './entities/parameter-detail.entity';
 import { CallerContextModule } from '../../../common/auth/caller-context.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ParameterHeader, ParameterDetail]), CallerContextModule],
+  imports: [
+    TypeOrmModule.forFeature([ParameterHeader, ParameterDetail]),
+    CallerContextModule,
+  ],
   providers: [ParameterService],
   controllers: [ParameterController],
 })

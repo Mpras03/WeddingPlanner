@@ -406,9 +406,7 @@ describe('OrdersService', () => {
       await service.autoCompleteOverdueOrders(NOW);
 
       const { where } = orderRepository.find.mock.calls[0][0];
-      expect(where.deliveredAt.value).toEqual(
-        new Date('2026-11-03T10:00:00Z'),
-      );
+      expect(where.deliveredAt.value).toEqual(new Date('2026-11-03T10:00:00Z'));
     });
 
     it('masih ada sisa tagihan → dilewati, tidak diubah & tidak ada notifikasi', async () => {
@@ -505,7 +503,9 @@ describe('OrdersService', () => {
       );
       callerContextService.resolve.mockResolvedValue(VENDOR);
 
-      const error = await service.confirm('50', 3).catch((e: AppException) => e);
+      const error = await service
+        .confirm('50', 3)
+        .catch((e: AppException) => e);
       expect(error).toBeInstanceOf(AppException);
       expect((error as AppException).getResponse()).toMatchObject({
         statusCode: 400,
@@ -550,11 +550,9 @@ describe('OrdersService', () => {
 
       const result = await service.cancel('50', { reason: 'Acara diundur' }, 4);
 
-      expect(orderPaymentsService.closeOpenPaymentsForOrder).toHaveBeenCalledWith(
-        '50',
-        '4',
-        manager,
-      );
+      expect(
+        orderPaymentsService.closeOpenPaymentsForOrder,
+      ).toHaveBeenCalledWith('50', '4', manager);
       expect(txOrderRepository.update).toHaveBeenCalledWith(
         { id: '50', status: OrderStatus.CONFIRMED },
         expect.objectContaining({
@@ -583,7 +581,9 @@ describe('OrdersService', () => {
       await expect(service.cancel('50', {}, 3)).rejects.toMatchObject({
         response: { statusCode: 403 },
       });
-      expect(orderPaymentsService.closeOpenPaymentsForOrder).not.toHaveBeenCalled();
+      expect(
+        orderPaymentsService.closeOpenPaymentsForOrder,
+      ).not.toHaveBeenCalled();
     });
   });
 });

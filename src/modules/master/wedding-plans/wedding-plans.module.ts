@@ -6,12 +6,7 @@ import { WeddingPlan } from './entities/wedding-plan.entity';
 import { CustomerProfile } from '../customer-profile/entities/customer-profile.entity';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      WeddingPlan,
-      CustomerProfile,
-    ]),
-  ],
+  imports: [TypeOrmModule.forFeature([WeddingPlan, CustomerProfile])],
   providers: [WeddingPlansService],
   controllers: [WeddingPlansController],
   exports: [WeddingPlansService],

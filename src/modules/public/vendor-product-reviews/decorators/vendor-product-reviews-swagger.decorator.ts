@@ -66,7 +66,8 @@ export function ApiFindAllVendorProductReview() {
   return applyDecorators(
     ApiOperation({
       summary: 'Get All Vendor Product Review',
-      description: 'Ulasan bersifat publik — dipakai untuk menampilkan daftar ulasan di halaman detail produk.',
+      description:
+        'Ulasan bersifat publik — dipakai untuk menampilkan daftar ulasan di halaman detail produk.',
     }),
     ApiQuery({
       name: 'vendorProductId',
@@ -216,7 +217,8 @@ export function ApiCreateVendorProductReview() {
       },
     }),
     ApiNotFoundResponse({
-      description: 'Customer profile milik user yang login, atau order yang diulas, tidak ditemukan',
+      description:
+        'Customer profile milik user yang login, atau order yang diulas, tidak ditemukan',
       schema: {
         example: {
           statusCode: 404,

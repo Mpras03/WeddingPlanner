@@ -5,7 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  Brackets,
+  EntityManager,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { VendorProduct } from './entities/vendor-product.entity';
 import { VendorProfile } from '../vendor-profile/entities/vendor-profile.entity';
 import { Order } from '../../public/orders/entities/order.entity';
@@ -26,13 +31,17 @@ import { AttachmentService } from '../attachment/attachment.service';
 import { VendorProductStatus } from './vendor-product-status.enum';
 import { Status } from '../../../common/enums/status.enum';
 import { CallerContextService } from '../../../common/auth/caller-context.service';
+import { toPublicVendor } from '../vendor-profile/vendor-public.mapper';
 import { AppErrorCode, appForbidden } from '../../../common/errors/app-error';
 
 export interface VendorProductFiles {
   images?: Express.Multer.File[];
 }
 
-export type AvailabilityReason = 'DATE_FULL' | 'PAST_DATE' | 'PRODUCT_UNAVAILABLE';
+export type AvailabilityReason =
+  | 'DATE_FULL'
+  | 'PAST_DATE'
+  | 'PRODUCT_UNAVAILABLE';
 
 export interface AvailabilityResult {
   vendorProductId: string;
@@ -67,7 +76,6 @@ function normalizeCategory(value: string): string {
 
 @Injectable()
 export class VendorProductsService {
-
   private readonly logger = new Logger(VendorProductsService.name);
 
   constructor(
@@ -91,7 +99,6 @@ export class VendorProductsService {
   // Semua filter & sorting dijalankan di database (bukan di client) supaya pagination tetap benar.
   // Sort rating/popular memakai subquery (rata-rata ulasan aktif / jumlah order COMPLETED).
   async findAll(query: FindAllVendorProductDto) {
-
     const {
       pageNumber = 1,
       pageSize = 10,
@@ -158,7 +165,11 @@ export class VendorProductsService {
         .select('MIN(product.price)', 'minPrice')
         .addSelect('MAX(product.price)', 'maxPrice')
         .addSelect('MAX(product.guestCapacity)', 'maxCapacity')
-        .getRawOne<{ minPrice: string | null; maxPrice: string | null; maxCapacity: string | null }>(),
+        .getRawOne<{
+          minPrice: string | null;
+          maxPrice: string | null;
+          maxCapacity: string | null;
+        }>(),
       qb
         .clone()
         .select('DISTINCT TRIM(product.serviceArea)', 'area')
@@ -173,8 +184,14 @@ export class VendorProductsService {
     return {
       locations,
       priceRange: {
-        min: range?.minPrice !== null && range?.minPrice !== undefined ? Number(range.minPrice) : 0,
-        max: range?.maxPrice !== null && range?.maxPrice !== undefined ? Number(range.maxPrice) : 0,
+        min:
+          range?.minPrice !== null && range?.minPrice !== undefined
+            ? Number(range.minPrice)
+            : 0,
+        max:
+          range?.maxPrice !== null && range?.maxPrice !== undefined
+            ? Number(range.maxPrice)
+            : 0,
       },
       maxCapacity:
         range?.maxCapacity !== null && range?.maxCapacity !== undefined
@@ -186,7 +203,10 @@ export class VendorProductsService {
   //========================================================================================
 
   //=========================== CEK KETERSEDIAAN PRODUK DI TANGGAL ACARA ======================================
-  async checkAvailability(id: string, eventDate: string): Promise<AvailabilityResult> {
+  async checkAvailability(
+    id: string,
+    eventDate: string,
+  ): Promise<AvailabilityResult> {
     const product = await this.getProductOrThrow(id);
     const capacity = product.maxOrdersPerDay ?? 1;
 
@@ -236,7 +256,9 @@ export class VendorProductsService {
     manager?: EntityManager,
   ): Promise<number> {
     const repo = manager ? manager.getRepository(Order) : this.orderRepository;
-    const holdSince = new Date(Date.now() - PENDING_PAYMENT_HOLD_HOURS * 60 * 60 * 1000);
+    const holdSince = new Date(
+      Date.now() - PENDING_PAYMENT_HOLD_HOURS * 60 * 60 * 1000,
+    );
 
     return await repo
       .createQueryBuilder('o')
@@ -262,7 +284,10 @@ export class VendorProductsService {
                         .where('o.createdAt >= :holdSince', { holdSince })
                         .orWhere(
                           'EXISTS (SELECT 1 FROM public.order_payments op WHERE op.order_id = o.id AND op.status = :waitingVerification)',
-                          { waitingVerification: OrderPaymentStatus.WAITING_VERIFICATION },
+                          {
+                            waitingVerification:
+                              OrderPaymentStatus.WAITING_VERIFICATION,
+                          },
                         );
                     }),
                   );
@@ -373,7 +398,11 @@ export class VendorProductsService {
 
     await this.vendorProductRepository.save(product);
 
-    await this.replaceProductImages(product.id, files.images ?? [], actorUserId);
+    await this.replaceProductImages(
+      product.id,
+      files.images ?? [],
+      actorUserId,
+    );
 
     return await this.findOne(product.id);
   }
@@ -483,12 +512,17 @@ export class VendorProductsService {
     })
       .andWhere('product.active = true')
       .andWhere('vendor.active = true')
-      .andWhere('vendor.status = :verifiedStatus', { verifiedStatus: Status.VERIFIED });
+      .andWhere('vendor.status = :verifiedStatus', {
+        verifiedStatus: Status.VERIFIED,
+      });
   }
   //========================================================================================
 
   //============================ HELPER: PASTIKAN CALLER PEMILIK PRODUK (atau admin) ==============================
-  private async assertCanManage(vendorProfileId: number, requestUserId: number | null): Promise<void> {
+  private async assertCanManage(
+    vendorProfileId: number,
+    requestUserId: number | null,
+  ): Promise<void> {
     const caller = await this.callerContextService.resolve(requestUserId);
     if (!caller.isAdmin && caller.vendorProfileId !== vendorProfileId) {
       throw appForbidden(
@@ -571,7 +605,10 @@ export class VendorProductsService {
         where: { vendorProduct: { id: product.id }, active: true },
       }),
       this.orderRepository.count({
-        where: { vendorProduct: { id: product.id }, status: OrderStatus.COMPLETED },
+        where: {
+          vendorProduct: { id: product.id },
+          status: OrderStatus.COMPLETED,
+        },
       }),
     ]);
 
@@ -580,13 +617,16 @@ export class VendorProductsService {
       reviewCount > 0
         ? Number(
             (
-              activeReviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount
+              activeReviews.reduce((sum, review) => sum + review.rating, 0) /
+              reviewCount
             ).toFixed(2),
           )
         : 0;
 
     return {
       ...product,
+      // hanya field publik vendor (tanpa email/telepon/alamat/koordinat/rejectReason/user)
+      vendor: toPublicVendor(product.vendor),
       imageAttachmentIds: images.data.map((attachment) => attachment.id),
       averageRating,
       reviewCount,
@@ -596,7 +636,6 @@ export class VendorProductsService {
   //========================================================================================
 
   private async getProductOrThrow(id: string): Promise<VendorProduct> {
-
     const product = await this.vendorProductRepository.findOne({
       where: { id },
       relations: { vendor: true },
@@ -608,5 +647,4 @@ export class VendorProductsService {
 
     return product;
   }
-
 }

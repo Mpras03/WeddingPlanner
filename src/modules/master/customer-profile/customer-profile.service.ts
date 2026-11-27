@@ -14,7 +14,10 @@ import { FindAllCustomerProfileDto } from './dto/find-all-customer-profile.dto';
 import { SaveCustomerProfileDto } from './dto/save-customer-profile.dto';
 import { Status } from '../../../common/enums/status.enum';
 import { AttachmentService } from '../attachment/attachment.service';
-import { assertValidUploads, IMAGE_MIME_TYPES } from '../../../common/upload/upload-validation';
+import {
+  assertValidUploads,
+  IMAGE_MIME_TYPES,
+} from '../../../common/upload/upload-validation';
 import { CallerContextService } from '../../../common/auth/caller-context.service';
 
 export interface SaveCustomerProfileFiles {
@@ -26,7 +29,6 @@ const AVATAR_ATTACHMENT_CATEGORY = 'profile_photo';
 
 @Injectable()
 export class CustomerProfileService {
-
   private readonly logger = new Logger(CustomerProfileService.name);
 
   constructor(
@@ -46,7 +48,10 @@ export class CustomerProfileService {
 
   //=========================== GET ALL CUSTOMER PROFILE (PAGINATION) ======================================
   // Daftar seluruh customer hanya untuk admin.
-  async findAll(query: FindAllCustomerProfileDto, requestUserId: number | null) {
+  async findAll(
+    query: FindAllCustomerProfileDto,
+    requestUserId: number | null,
+  ) {
     await this.callerContextService.assertAdmin(requestUserId);
 
     const { filter, pageNumber = 1, pageSize = 10 } = query;
@@ -104,7 +109,10 @@ export class CustomerProfileService {
   //========================================================================================
 
   //=========================== CREATE CUSTOMER PROFILE ======================================
-  async create(dto: CreateCustomerProfileDto, requestUserId: number | null): Promise<CustomerProfile> {
+  async create(
+    dto: CreateCustomerProfileDto,
+    requestUserId: number | null,
+  ): Promise<CustomerProfile> {
     await this.assertOwnerOrAdmin(dto.userId, requestUserId);
 
     const user = await this.userRepository.findOne({
@@ -151,7 +159,10 @@ export class CustomerProfileService {
     const requestUserId = actorUserId !== null ? Number(actorUserId) : null;
     const profile = await this.getProfileOrThrow(id);
     await this.assertOwnerOrAdmin(profile.user.id, requestUserId);
-    assertValidUploads(files.avatarPhoto, { allowedMimeTypes: IMAGE_MIME_TYPES, label: 'Foto profil' });
+    assertValidUploads(files.avatarPhoto, {
+      allowedMimeTypes: IMAGE_MIME_TYPES,
+      label: 'Foto profil',
+    });
 
     const fields = {
       fullName: dto.fullName,
@@ -216,12 +227,7 @@ export class CustomerProfileService {
     files: SaveCustomerProfileFiles,
     actorUserId: string | null,
   ) {
-    return await this.saveOrSubmit(
-      dto,
-      Status.DRAFT,
-      files,
-      actorUserId,
-    );
+    return await this.saveOrSubmit(dto, Status.DRAFT, files, actorUserId);
   }
   //========================================================================================
 
@@ -253,7 +259,10 @@ export class CustomerProfileService {
   ) {
     const requestUserId = actorUserId !== null ? Number(actorUserId) : null;
     await this.assertOwnerOrAdmin(dto.userId, requestUserId);
-    assertValidUploads(files.avatarPhoto, { allowedMimeTypes: IMAGE_MIME_TYPES, label: 'Foto profil' });
+    assertValidUploads(files.avatarPhoto, {
+      allowedMimeTypes: IMAGE_MIME_TYPES,
+      label: 'Foto profil',
+    });
 
     const profile = await this.dataSource.transaction(async (manager) => {
       const userRepo = manager.getRepository(User);
@@ -412,7 +421,10 @@ export class CustomerProfileService {
   //========================================================================================
 
   //============================ HELPER: VALIDASI AKSES (pemilik profile atau admin) ==============================
-  private async assertOwnerOrAdmin(profileUserId: number, requestUserId: number | null): Promise<void> {
+  private async assertOwnerOrAdmin(
+    profileUserId: number,
+    requestUserId: number | null,
+  ): Promise<void> {
     await this.callerContextService.assertSelfOrAdmin(
       profileUserId,
       requestUserId,
@@ -422,7 +434,6 @@ export class CustomerProfileService {
   //========================================================================================
 
   private async getProfileOrThrow(id: number): Promise<CustomerProfile> {
-
     const profile = await this.customerProfileRepository.findOne({
       where: { id },
       relations: { user: true },
@@ -434,5 +445,4 @@ export class CustomerProfileService {
 
     return profile;
   }
-
 }

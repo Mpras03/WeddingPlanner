@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { OrderStatus } from '../order-status.enum';
 
 const RESOLVABLE_STATUSES = [OrderStatus.COMPLETED, OrderStatus.CANCELLED];
@@ -15,9 +15,11 @@ export class ResolveDisputeOrderDto {
 
   @ApiPropertyOptional({
     description: 'Catatan penyelesaian sengketa (opsional)',
-    example: 'Vendor sudah menyelesaikan kewajiban sesuai kesepakatan, sengketa ditutup',
+    example:
+      'Vendor sudah menyelesaikan kewajiban sesuai kesepakatan, sengketa ditutup',
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   note?: string;
 }

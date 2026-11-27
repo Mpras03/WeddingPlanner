@@ -1,5 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsIn, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class TermsBlockDto {
   @ApiProperty({ enum: ['paragraph', 'table'], example: 'paragraph' })
@@ -9,6 +15,7 @@ export class TermsBlockDto {
   @ApiPropertyOptional({ example: '1.  DEFINISI DAN INTERPRETASI' })
   @IsOptional()
   @IsString()
+  @MaxLength(10000)
   text?: string;
 
   @ApiPropertyOptional({

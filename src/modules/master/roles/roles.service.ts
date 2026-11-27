@@ -9,14 +9,12 @@ import { FindAllRoleDto } from './dto/find-all-role.dto';
 
 @Injectable()
 export class RolesService {
-
   constructor(
     @InjectRepository(Role)
     private readonly roleRepository: Repository<Role>,
   ) {}
 
   async findAll(query: FindAllRoleDto) {
-
     const { filter, pageNumber = 1, pageSize = 10 } = query;
 
     const [data, total] = await this.roleRepository.findAndCount({
@@ -35,22 +33,17 @@ export class RolesService {
   }
 
   async create(dto: CreateRoleDto): Promise<Role> {
-
     const role = this.roleRepository.create({
-        roleName: dto.roleName,
-        description: dto.description,
-        active: dto.active,
-        createdAt: new Date(),
+      roleName: dto.roleName,
+      description: dto.description,
+      active: dto.active,
+      createdAt: new Date(),
     });
 
     return await this.roleRepository.save(role);
   }
 
-  async update(
-    id: number,
-    dto: UpdateRoleDto,
-    ): Promise<Role> {
-
+  async update(id: number, dto: UpdateRoleDto): Promise<Role> {
     const role = await this.findOne(id);
 
     Object.assign(role, dto);
@@ -58,29 +51,24 @@ export class RolesService {
     role.updatedAt = new Date();
 
     return await this.roleRepository.save(role);
-
   }
 
   async remove(id: number): Promise<void> {
-
     const role = await this.findOne(id);
     await this.roleRepository.remove(role);
-
   }
 
   async findOne(id: number): Promise<Role> {
-
-  const role = await this.roleRepository.findOne({
-        where: {
+    const role = await this.roleRepository.findOne({
+      where: {
         id,
-        },
+      },
     });
 
     if (!role) {
-        throw new NotFoundException('Role not found');
+      throw new NotFoundException('Role not found');
     }
 
     return role;
   }
-
 }

@@ -7,13 +7,7 @@ import { Contact } from './entities/contact.entity';
 import { User } from '../users/entities/user.entity';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([
-      Contact,
-      User,
-    ]),
-    CallerContextModule,
-  ],
+  imports: [TypeOrmModule.forFeature([Contact, User]), CallerContextModule],
   providers: [ContactsService],
   controllers: [ContactsController],
   exports: [ContactsService],

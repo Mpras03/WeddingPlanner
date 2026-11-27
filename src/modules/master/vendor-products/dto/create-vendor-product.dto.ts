@@ -52,6 +52,7 @@ export class CreateVendorProductDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   description?: string;
 
   @ApiProperty({ example: 250000000 })
@@ -95,6 +96,7 @@ export class CreateVendorProductDto {
   @ApiPropertyOptional({ example: 'Jabodetabek' })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   serviceArea?: string;
 
   @ApiPropertyOptional({
@@ -102,6 +104,7 @@ export class CreateVendorProductDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   terms?: string;
 
   @ApiProperty({

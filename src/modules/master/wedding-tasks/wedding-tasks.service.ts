@@ -4,13 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import {
-  FindOptionsWhere,
-  ILike,
-  In,
-  LessThan,
-  Repository,
-} from 'typeorm';
+import { FindOptionsWhere, ILike, In, LessThan, Repository } from 'typeorm';
 import { WeddingTask } from './entities/wedding-task.entity';
 import { WeddingTaskSubtask } from './entities/wedding-task-subtask.entity';
 import { CustomerProfile } from '../customer-profile/entities/customer-profile.entity';
@@ -25,7 +19,6 @@ import { WeddingTaskStatus } from './wedding-task-status.enum';
 
 @Injectable()
 export class WeddingTasksService {
-
   constructor(
     @InjectRepository(WeddingTask)
     private readonly weddingTaskRepository: Repository<WeddingTask>,
@@ -101,7 +94,10 @@ export class WeddingTasksService {
   //========================================================================================
 
   //=========================== GET WEDDING TASK BY ID (+ subtasks) ======================================
-  async findOne(id: string, requestUserId: number | null): Promise<WeddingTask> {
+  async findOne(
+    id: string,
+    requestUserId: number | null,
+  ): Promise<WeddingTask> {
     const task = await this.getTaskOrThrow(id);
     await this.assertOwnership(task, requestUserId);
     return task;
@@ -147,12 +143,19 @@ export class WeddingTasksService {
   // Kirim field `subtasks` untuk MENGGANTI SELURUH daftar subtask (bukan menambah) — kalau tidak
   // dikirim, subtask yang ada tidak disentuh. Ini juga endpoint yang dipakai untuk toggle status
   // cepat dari list (cukup kirim { status }).
-  async update(id: string, dto: UpdateWeddingTaskDto, requestUserId: number | null) {
+  async update(
+    id: string,
+    dto: UpdateWeddingTaskDto,
+    requestUserId: number | null,
+  ) {
     const task = await this.getTaskOrThrow(id);
     await this.assertOwnership(task, requestUserId);
 
     if (dto.orderId !== undefined) {
-      task.order = await this.resolveOrderOrThrow(dto.orderId ?? undefined, task.customer.id);
+      task.order = await this.resolveOrderOrThrow(
+        dto.orderId ?? undefined,
+        task.customer.id,
+      );
     }
 
     const fields = {
@@ -250,7 +253,10 @@ export class WeddingTasksService {
   //========================================================================================
 
   //============================ HELPER: PASTIKAN CALLER PEMILIK TUGAS ==============================
-  private async assertOwnership(task: WeddingTask, requestUserId: number | null): Promise<void> {
+  private async assertOwnership(
+    task: WeddingTask,
+    requestUserId: number | null,
+  ): Promise<void> {
     const customer = await this.getCustomerOrThrow(requestUserId);
     if (task.customer.id !== customer.id) {
       throw new ForbiddenException('Anda tidak berhak mengakses tugas ini');
@@ -258,7 +264,9 @@ export class WeddingTasksService {
   }
   //========================================================================================
 
-  private async getCustomerOrThrow(requestUserId: number | null): Promise<CustomerProfile> {
+  private async getCustomerOrThrow(
+    requestUserId: number | null,
+  ): Promise<CustomerProfile> {
     if (requestUserId === null) {
       throw new NotFoundException('Customer profile not found for this user');
     }
@@ -285,5 +293,4 @@ export class WeddingTasksService {
 
     return task;
   }
-
 }

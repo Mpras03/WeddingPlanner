@@ -2,7 +2,6 @@ import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity({ name: 'otp', schema: 'master' })
 export class Otp {
-
   @PrimaryGeneratedColumn({
     type: 'bigint',
   })

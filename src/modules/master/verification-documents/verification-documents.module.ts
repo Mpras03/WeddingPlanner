@@ -9,10 +9,7 @@ import { AttachmentModule } from '../attachment/attachment.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      VerificationDocument,
-      User,
-    ]),
+    TypeOrmModule.forFeature([VerificationDocument, User]),
     CallerContextModule,
     AttachmentModule,
   ],

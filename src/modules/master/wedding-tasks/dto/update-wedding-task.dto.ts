@@ -17,7 +17,8 @@ import { WeddingTaskSubtaskItemDto } from './create-wedding-task.dto';
 
 export class UpdateWeddingTaskDto {
   @ApiPropertyOptional({
-    description: 'Id order in-platform yang terkait — kirim null untuk melepas tautan order',
+    description:
+      'Id order in-platform yang terkait — kirim null untuk melepas tautan order',
     example: 1,
     nullable: true,
   })
@@ -32,7 +33,10 @@ export class UpdateWeddingTaskDto {
   @MaxLength(200)
   title?: string;
 
-  @ApiPropertyOptional({ enum: WeddingTaskCategory, example: WeddingTaskCategory.VENUE })
+  @ApiPropertyOptional({
+    enum: WeddingTaskCategory,
+    example: WeddingTaskCategory.VENUE,
+  })
   @IsOptional()
   @IsIn(Object.values(WeddingTaskCategory))
   category?: WeddingTaskCategory;
@@ -40,6 +44,7 @@ export class UpdateWeddingTaskDto {
   @ApiPropertyOptional({ description: 'Teks panduan pengerjaan tugas' })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   guide?: string;
 
   @ApiPropertyOptional({ example: 90 })
@@ -63,7 +68,10 @@ export class UpdateWeddingTaskDto {
   @IsBoolean()
   important?: boolean;
 
-  @ApiPropertyOptional({ enum: WeddingTaskStatus, example: WeddingTaskStatus.COMPLETED })
+  @ApiPropertyOptional({
+    enum: WeddingTaskStatus,
+    example: WeddingTaskStatus.COMPLETED,
+  })
   @IsOptional()
   @IsIn(Object.values(WeddingTaskStatus))
   status?: WeddingTaskStatus;
@@ -77,6 +85,7 @@ export class UpdateWeddingTaskDto {
   @ApiPropertyOptional({ description: 'Catatan bebas' })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 
   @ApiPropertyOptional({

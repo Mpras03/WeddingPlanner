@@ -42,6 +42,7 @@ export class UpdateVendorProductDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   description?: string;
 
   @ApiPropertyOptional({ example: 250000000 })
@@ -86,6 +87,7 @@ export class UpdateVendorProductDto {
   @ApiPropertyOptional({ example: 'Jabodetabek' })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   serviceArea?: string;
 
   @ApiPropertyOptional({
@@ -93,6 +95,7 @@ export class UpdateVendorProductDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   terms?: string;
 
   @ApiPropertyOptional({

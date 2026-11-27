@@ -6,11 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { TermsModule } from '../terms/terms.module';
 
 @Module({
-  imports: [
-    CryptographyModule,
-    AuthModule,
-    TermsModule,
-  ],
+  imports: [CryptographyModule, AuthModule, TermsModule],
   providers: [RegisterService],
   controllers: [RegisterController],
 })

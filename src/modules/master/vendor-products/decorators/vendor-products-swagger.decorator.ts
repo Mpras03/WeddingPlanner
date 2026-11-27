@@ -101,7 +101,8 @@ export function ApiFindAllVendorProduct() {
         'Query param lengkap ada di skema di bawah (filter, vendorId, status, category, location, minPrice, maxPrice, minCapacity, sortBy, marketplace, pageNumber, pageSize). Halaman Marketplace sebaiknya selalu mengirim marketplace=true supaya hanya produk ACTIVE milik vendor aktif & VERIFIED yang tampil. Semua filter & sorting dijalankan di server sehingga total/pagination akurat.',
     }),
     ApiOkResponse({
-      description: 'Berhasil mengambil semua data vendor product dengan pagination',
+      description:
+        'Berhasil mengambil semua data vendor product dengan pagination',
       schema: {
         example: {
           statusCode: 200,
@@ -135,7 +136,13 @@ export function ApiGetVendorProductFilterOptions() {
             locations: ['Bandung', 'Jabodetabek', 'Surabaya'],
             priceRange: { min: 5000000, max: 350000000 },
             maxCapacity: 1500,
-            sortOptions: ['newest', 'price_asc', 'price_desc', 'rating', 'popular'],
+            sortOptions: [
+              'newest',
+              'price_asc',
+              'price_desc',
+              'rating',
+              'popular',
+            ],
           },
         },
       },
@@ -169,7 +176,9 @@ export function ApiCheckVendorProductAvailability() {
         },
       },
     }),
-    ApiBadRequestResponse({ description: 'eventDate kosong / format bukan YYYY-MM-DD' }),
+    ApiBadRequestResponse({
+      description: 'eventDate kosong / format bukan YYYY-MM-DD',
+    }),
     ApiNotFoundResponse({ description: 'Vendor product tidak ditemukan' }),
   );
 }
@@ -274,7 +283,10 @@ export function ApiUpdateVendorProduct() {
 export function ApiDeleteVendorProduct() {
   return applyDecorators(
     ApiOperation({ summary: 'Delete Vendor Product' }),
-    ApiForbiddenResponse({ description: 'Bukan pemilik produk (vendor) atau admin — code FORBIDDEN_RESOURCE' }),
+    ApiForbiddenResponse({
+      description:
+        'Bukan pemilik produk (vendor) atau admin — code FORBIDDEN_RESOURCE',
+    }),
     ApiNoContentResponse({ description: 'Berhasil menghapus vendor product' }),
     ApiNotFoundResponse({
       description: 'Vendor product tidak ditemukan',

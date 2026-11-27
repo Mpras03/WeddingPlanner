@@ -23,6 +23,7 @@ import { CreateVerificationDocumentDto } from './dto/create-verification-documen
 import { UpdateVerificationDocumentDto } from './dto/update-verification-document.dto';
 import { FindAllVerificationDocumentDto } from './dto/find-all-verification-document.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { uploadLimits } from '../../../common/upload/upload-validation';
 import { ResponseMessage } from '../../../common/response/decorators/response-message.decorator';
 import { CallerContextService } from '../../../common/auth/caller-context.service';
 import {
@@ -70,7 +71,7 @@ export class VerificationDocumentsController {
 
   @Post('user/:userId')
   @ResponseMessage('Success Create Verification Document')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: uploadLimits(1) }))
   @ApiConsumes('multipart/form-data')
   @ApiCreateVerificationDocument()
   async create(
@@ -102,7 +103,11 @@ export class VerificationDocumentsController {
     @Req() request: Request,
   ) {
     const user = request.user as any;
-    return this.verificationDocumentsService.update(id, dto, user?.userId ?? null);
+    return this.verificationDocumentsService.update(
+      id,
+      dto,
+      user?.userId ?? null,
+    );
   }
 
   @Delete(':id')

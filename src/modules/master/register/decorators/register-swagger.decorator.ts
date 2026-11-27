@@ -13,7 +13,8 @@ export function ApiRegisterCustomer() {
   return applyDecorators(
     ApiOperation({
       summary: 'Register sebagai Customer',
-      description: 'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt. ' +
+      description:
+        'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt. ' +
         'termsVersionId diambil dari GET /terms/active/:type; bila versi tersebut sudah tidak aktif, response 409 dengan code TERMS_OUTDATED.',
     }),
     ApiBody({
@@ -26,7 +27,8 @@ export function ApiRegisterCustomer() {
             email: 'jane@example.com',
             phoneNumber: '081234567890',
             password: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
-            confirmPassword: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
+            confirmPassword:
+              'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
             acceptedTerms: true,
             termsVersionId: 1,
           },
@@ -56,11 +58,13 @@ export function ApiRegisterCustomer() {
       },
     }),
     ApiBadRequestResponse({
-      description: 'Validasi gagal: format email salah, password lemah, atau password tidak sama dengan konfirmasi',
+      description:
+        'Validasi gagal: format email salah, password lemah, atau password tidak sama dengan konfirmasi',
       schema: {
         example: {
           statusCode: 400,
-          message: 'Password minimal 8 karakter dan harus mengandung minimal 1 huruf besar, 1 angka, dan 1 simbol',
+          message:
+            'Password minimal 8 karakter dan harus mengandung minimal 1 huruf besar, 1 angka, dan 1 simbol',
           error: 'Bad Request',
         },
       },
@@ -82,7 +86,8 @@ export function ApiRegisterVendor() {
   return applyDecorators(
     ApiOperation({
       summary: 'Register sebagai Vendor',
-      description: 'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt. ' +
+      description:
+        'Field "password" dan "confirmPassword" harus dikirim dalam bentuk cipherText hasil dari POST /cryptography/encrypt. ' +
         'termsVersionId diambil dari GET /terms/active/:type; bila versi tersebut sudah tidak aktif, response 409 dengan code TERMS_OUTDATED.',
     }),
     ApiBody({
@@ -97,7 +102,8 @@ export function ApiRegisterVendor() {
             businessPhone: '081234567890',
             businessAddress: 'Jl. Sudirman No. 45, Jakarta',
             password: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
-            confirmPassword: 'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
+            confirmPassword:
+              'gk2mQY3f8h1sJd0aB9xLZQ==:8sM3nQpV1cKzT7hD2wRfXg==',
             acceptedTerms: true,
             termsVersionId: 1,
           },
@@ -132,11 +138,13 @@ export function ApiRegisterVendor() {
       },
     }),
     ApiBadRequestResponse({
-      description: 'Validasi gagal: format email salah, password lemah, atau password tidak sama dengan konfirmasi',
+      description:
+        'Validasi gagal: format email salah, password lemah, atau password tidak sama dengan konfirmasi',
       schema: {
         example: {
           statusCode: 400,
-          message: 'Password minimal 8 karakter dan harus mengandung minimal 1 huruf besar, 1 angka, dan 1 simbol',
+          message:
+            'Password minimal 8 karakter dan harus mengandung minimal 1 huruf besar, 1 angka, dan 1 simbol',
           error: 'Bad Request',
         },
       },

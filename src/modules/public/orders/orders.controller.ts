@@ -42,58 +42,43 @@ import {
 @UseGuards(JwtAuthGuard)
 @Controller('orders')
 export class OrdersController {
-
-  constructor(
-    private readonly ordersService: OrdersService,
-  ) {}
+  constructor(private readonly ordersService: OrdersService) {}
 
   @Get()
-  @ResponseMessage("Success Get All Order")
+  @ResponseMessage('Success Get All Order')
   @ApiFindAllOrder()
-  findAll(
-    @Query() query: FindAllOrderDto,
-    @Req() request: Request,
-  ) {
+  findAll(@Query() query: FindAllOrderDto, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.findAll(query, user?.userId ?? null);
   }
 
   @Get(':id')
-  @ResponseMessage("Success Get Order By Id")
+  @ResponseMessage('Success Get Order By Id')
   @ApiFindOneOrder()
-  findOne(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  findOne(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.findOne(id, user?.userId ?? null);
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @ResponseMessage("Success Create Order")
+  @ResponseMessage('Success Create Order')
   @ApiCreateOrder()
-  create(
-    @Body() dto: CreateOrderDto,
-    @Req() request: Request,
-  ) {
+  create(@Body() dto: CreateOrderDto, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.create(dto, user?.userId ?? null);
   }
 
   @Put(':id/confirm')
-  @ResponseMessage("Success Confirm Order")
+  @ResponseMessage('Success Confirm Order')
   @ApiConfirmOrder()
-  confirm(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  confirm(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.confirm(id, user?.userId ?? null);
   }
 
   @Put(':id/reject')
-  @ResponseMessage("Success Reject Order")
+  @ResponseMessage('Success Reject Order')
   @ApiRejectOrder()
   reject(
     @Param('id') id: string,
@@ -105,40 +90,31 @@ export class OrdersController {
   }
 
   @Put(':id/start')
-  @ResponseMessage("Success Start Order")
+  @ResponseMessage('Success Start Order')
   @ApiStartOrder()
-  start(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  start(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.start(id, user?.userId ?? null);
   }
 
   @Put(':id/deliver')
-  @ResponseMessage("Success Deliver Order")
+  @ResponseMessage('Success Deliver Order')
   @ApiDeliverOrder()
-  deliver(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  deliver(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.deliver(id, user?.userId ?? null);
   }
 
   @Put(':id/complete')
-  @ResponseMessage("Success Complete Order")
+  @ResponseMessage('Success Complete Order')
   @ApiCompleteOrder()
-  complete(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  complete(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.complete(id, user?.userId ?? null);
   }
 
   @Put(':id/cancel')
-  @ResponseMessage("Success Cancel Order")
+  @ResponseMessage('Success Cancel Order')
   @ApiCancelOrder()
   cancel(
     @Param('id') id: string,
@@ -150,7 +126,7 @@ export class OrdersController {
   }
 
   @Put(':id/dispute')
-  @ResponseMessage("Success Dispute Order")
+  @ResponseMessage('Success Dispute Order')
   @ApiDisputeOrder()
   dispute(
     @Param('id') id: string,
@@ -162,7 +138,7 @@ export class OrdersController {
   }
 
   @Put(':id/resolve-dispute')
-  @ResponseMessage("Success Resolve Order Dispute")
+  @ResponseMessage('Success Resolve Order Dispute')
   @ApiResolveDisputeOrder()
   resolveDispute(
     @Param('id') id: string,
@@ -175,14 +151,10 @@ export class OrdersController {
 
   @Post(':id/payments')
   @HttpCode(HttpStatus.CREATED)
-  @ResponseMessage("Success Create Remaining Payment")
+  @ResponseMessage('Success Create Remaining Payment')
   @ApiCreateRemainingPayment()
-  createRemainingPayment(
-    @Param('id') id: string,
-    @Req() request: Request,
-  ) {
+  createRemainingPayment(@Param('id') id: string, @Req() request: Request) {
     const user = request.user as any;
     return this.ordersService.createRemainingPayment(id, user?.userId ?? null);
   }
-
 }

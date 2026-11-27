@@ -9,10 +9,7 @@ import { CallerContextModule } from '../../../common/auth/caller-context.module'
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      CustomerProfile,
-      User,
-    ]),
+    TypeOrmModule.forFeature([CustomerProfile, User]),
     AttachmentModule,
     CallerContextModule,
   ],

@@ -1,18 +1,21 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { CryptographyController } from './cryptography.controller';
 
 describe('CryptographyController', () => {
-  let controller: CryptographyController;
+  const passwordService = {
+    encryptTransport: jest.fn().mockReturnValue('iv:cipher'),
+  };
+  const controller = new CryptographyController(passwordService as any);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [CryptographyController],
-    }).compile();
-
-    controller = module.get<CryptographyController>(CryptographyController);
+  it('encrypt membungkus password lewat PasswordService', () => {
+    expect(controller.encrypt({ plainText: 'rahasia' })).toEqual({
+      cipherText: 'iv:cipher',
+    });
+    expect(passwordService.encryptTransport).toHaveBeenCalledWith('rahasia');
   });
 
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+  it('C1: tidak ada endpoint decrypt di controller (password tidak bisa dibuka lewat API)', () => {
+    expect((controller as any).decrypt).toBeUndefined();
+    const routes = Object.getOwnPropertyNames(CryptographyController.prototype);
+    expect(routes).not.toContain('decrypt');
   });
 });

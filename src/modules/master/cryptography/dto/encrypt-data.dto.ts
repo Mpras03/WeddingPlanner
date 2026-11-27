@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 export class EncryptDataDto {
   @ApiProperty({
@@ -8,5 +8,7 @@ export class EncryptDataDto {
   })
   @IsNotEmpty()
   @IsString()
+  @MaxLength(512)
+  @MaxLength(512)
   plainText: string;
 }

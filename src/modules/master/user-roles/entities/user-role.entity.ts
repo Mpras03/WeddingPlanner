@@ -11,7 +11,6 @@ import { Role } from '../../roles/entities/role.entity';
 
 @Entity({ name: 'user_roles', schema: 'master' })
 export class UserRole {
-
   @PrimaryGeneratedColumn()
   id: number;
 
@@ -64,5 +63,4 @@ export class UserRole {
     default: false,
   })
   isPrimary: boolean;
-
 }

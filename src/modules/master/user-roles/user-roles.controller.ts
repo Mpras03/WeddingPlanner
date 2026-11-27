@@ -1,4 +1,17 @@
-import { Body, Controller, Param, ParseIntPipe, Post, Get, Put, Delete, HttpCode, HttpStatus, UseGuards, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Param,
+  ParseIntPipe,
+  Post,
+  Get,
+  Put,
+  Delete,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+  Query,
+} from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { UserRolesService } from './user-roles.service';
 import { CreateUserRoleDto } from './dto/create-user-role.dto';
@@ -21,14 +34,11 @@ import {
 @UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('user-roles')
 export class UserRolesController {
-
-  constructor(
-    private readonly userRolesService: UserRolesService,
-  ) {}
+  constructor(private readonly userRolesService: UserRolesService) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
-  @ResponseMessage("Success Get All User Roles")
+  @ResponseMessage('Success Get All User Roles')
   @ApiGetAllUserRoles()
   findAll(
     @Query()
@@ -38,7 +48,7 @@ export class UserRolesController {
   }
 
   @Put(':id')
-  @ResponseMessage("Success Update User Role")
+  @ResponseMessage('Success Update User Role')
   @ApiUpdateUserRole()
   update(
     @Param('id', ParseIntPipe)
@@ -52,7 +62,7 @@ export class UserRolesController {
 
   @Post(':userId')
   @HttpCode(HttpStatus.OK)
-  @ResponseMessage("Success Assign Role To User")
+  @ResponseMessage('Success Assign Role To User')
   @ApiAssignRoleToUser()
   create(
     @Param('userId', ParseIntPipe)
@@ -61,16 +71,12 @@ export class UserRolesController {
     @Body()
     dto: CreateUserRoleDto,
   ) {
-    return this.userRolesService.create(
-      userId,
-      dto,
-    );
+    return this.userRolesService.create(userId, dto);
   }
-
 
   @Get(':userId')
   @HttpCode(HttpStatus.OK)
-  @ResponseMessage("Success Get User Roles")
+  @ResponseMessage('Success Get User Roles')
   @ApiGetUserRoles()
   findRolesByUser(
     @Param('userId', ParseIntPipe)
@@ -79,9 +85,8 @@ export class UserRolesController {
     return this.userRolesService.findRolesByUser(userId);
   }
 
-
   @Delete(':userId/:roleId')
-  @ResponseMessage("Success Remove Role From User")
+  @ResponseMessage('Success Remove Role From User')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiRemoveRoleFromUser()
   removeRole(
@@ -91,10 +96,6 @@ export class UserRolesController {
     @Param('roleId', ParseIntPipe)
     roleId: number,
   ) {
-    return this.userRolesService.removeRole(
-      userId,
-      roleId,
-    );
+    return this.userRolesService.removeRole(userId, roleId);
   }
-
 }

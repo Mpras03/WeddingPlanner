@@ -7,7 +7,9 @@ describe('UserRolesService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [UserRolesService],
-    }).compile();
+    })
+      .useMocker(() => ({}))
+      .compile();
 
     service = module.get<UserRolesService>(UserRolesService);
   });

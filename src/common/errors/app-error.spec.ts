@@ -6,6 +6,8 @@ import {
   appConflict,
   appForbidden,
   appNotFound,
+  appTooManyRequests,
+  appUnauthorized,
 } from './app-error';
 
 describe('AppException helpers', () => {
@@ -41,5 +43,37 @@ describe('AppException helpers', () => {
       error: 'Not Found',
       code: 'STORE_UNAVAILABLE',
     });
+  });
+});
+
+describe('AppException helpers — kode auth baru', () => {
+  it('appUnauthorized -> 401 dengan code', () => {
+    const error = appUnauthorized(
+      AppErrorCode.ACCOUNT_INACTIVE,
+      'Akun tidak aktif',
+    );
+    expect(error.getStatus()).toBe(401);
+    expect(error.getResponse()).toEqual({
+      statusCode: 401,
+      error: 'Unauthorized',
+      message: 'Akun tidak aktif',
+      code: 'ACCOUNT_INACTIVE',
+    });
+  });
+
+  it('appTooManyRequests -> 429 dengan code', () => {
+    const error = appTooManyRequests(AppErrorCode.OTP_COOLDOWN, 'Tunggu');
+    expect(error.getStatus()).toBe(429);
+    expect(error.getResponse()).toMatchObject({
+      statusCode: 429,
+      error: 'Too Many Requests',
+      code: 'OTP_COOLDOWN',
+    });
+  });
+
+  it('kode baru tersedia untuk FE', () => {
+    expect(AppErrorCode.EMAIL_NOT_VERIFIED).toBe('EMAIL_NOT_VERIFIED');
+    expect(AppErrorCode.OTP_QUOTA_EXCEEDED).toBe('OTP_QUOTA_EXCEEDED');
+    expect(AppErrorCode.RESET_TOKEN_INVALID).toBe('RESET_TOKEN_INVALID');
   });
 });

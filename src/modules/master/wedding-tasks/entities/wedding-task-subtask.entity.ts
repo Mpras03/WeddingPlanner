@@ -12,7 +12,9 @@ export class WeddingTaskSubtask {
   @PrimaryGeneratedColumn({ type: 'bigint' })
   id: string;
 
-  @ManyToOne(() => WeddingTask, (task) => task.subtasks, { onDelete: 'CASCADE' })
+  @ManyToOne(() => WeddingTask, (task) => task.subtasks, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'task_id' })
   task: WeddingTask;
 

@@ -22,7 +22,10 @@ import {
   OrderPaymentInstallment,
   OrderPaymentStatus,
 } from './order-payment.enum';
-import { CLOSED_ORDER_STATUSES, OrderStatus } from '../orders/order-status.enum';
+import {
+  CLOSED_ORDER_STATUSES,
+  OrderStatus,
+} from '../orders/order-status.enum';
 import { AttachmentService } from '../../master/attachment/attachment.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-type.enum';
@@ -37,7 +40,10 @@ import {
   appConflict,
   appForbidden,
 } from '../../../common/errors/app-error';
-import { assertValidUpload, PAYMENT_PROOF_MIME_TYPES } from '../../../common/upload/upload-validation';
+import {
+  assertValidUpload,
+  PAYMENT_PROOF_MIME_TYPES,
+} from '../../../common/upload/upload-validation';
 
 export interface CreateOrderPaymentParams {
   orderId: string;
@@ -68,7 +74,6 @@ const OPEN_BILL_STATUSES = [
 
 @Injectable()
 export class OrderPaymentsService {
-
   private readonly logger = new Logger(OrderPaymentsService.name);
 
   constructor(
@@ -90,7 +95,6 @@ export class OrderPaymentsService {
   // Admin melihat semua (antrean verifikasi pembayaran), customer cuma pembayaran order miliknya,
   // vendor cuma pembayaran order untuk produknya. User tanpa profile & bukan admin → list kosong.
   async findAll(query: FindAllOrderPaymentDto, requestUserId: number | null) {
-
     const { orderId, status, pageNumber = 1, pageSize = 10 } = query;
     const caller = await this.callerContextService.resolve(requestUserId);
 
@@ -99,7 +103,9 @@ export class OrderPaymentsService {
       ...(status ? { status } : {}),
     };
 
-    let where: FindOptionsWhere<OrderPayment> | FindOptionsWhere<OrderPayment>[];
+    let where:
+      | FindOptionsWhere<OrderPayment>
+      | FindOptionsWhere<OrderPayment>[];
     if (caller.isAdmin) {
       where = base;
     } else {
@@ -107,13 +113,19 @@ export class OrderPaymentsService {
       if (caller.customerProfileId !== null) {
         where.push({
           ...base,
-          order: { ...(orderId ? { id: String(orderId) } : {}), customer: { id: caller.customerProfileId } },
+          order: {
+            ...(orderId ? { id: String(orderId) } : {}),
+            customer: { id: caller.customerProfileId },
+          },
         });
       }
       if (caller.vendorProfileId !== null) {
         where.push({
           ...base,
-          order: { ...(orderId ? { id: String(orderId) } : {}), vendor: { id: caller.vendorProfileId } },
+          order: {
+            ...(orderId ? { id: String(orderId) } : {}),
+            vendor: { id: caller.vendorProfileId },
+          },
         });
       }
       if (!where.length) {
@@ -174,7 +186,9 @@ export class OrderPaymentsService {
       where: { order: { id: orderId } },
       order: { id: 'ASC' },
     });
-    return await Promise.all(payments.map((payment) => this.attachProofs(payment)));
+    return await Promise.all(
+      payments.map((payment) => this.attachProofs(payment)),
+    );
   }
   //========================================================================================
 
@@ -195,9 +209,7 @@ export class OrderPaymentsService {
       order: { id: params.orderId } as Order,
       installment: params.installment,
       amount: params.amount,
-      bankAccount: params.bankAccountId
-        ? { id: params.bankAccountId }
-        : null,
+      bankAccount: params.bankAccountId ? { id: params.bankAccountId } : null,
       bankName: params.bankName,
       accountNumber: params.accountNumber,
       accountHolderName: params.accountHolderName,
@@ -225,7 +237,9 @@ export class OrderPaymentsService {
     const repo = manager.getRepository(OrderPayment);
     const payments = await repo.find({ where: { order: { id: orderId } } });
     const openIds = payments
-      .filter((payment) => OPEN_BILL_STATUSES.includes(payment.status as OrderPaymentStatus))
+      .filter((payment) =>
+        OPEN_BILL_STATUSES.includes(payment.status as OrderPaymentStatus),
+      )
       .map((payment) => payment.id);
 
     if (openIds.length) {
@@ -265,7 +279,10 @@ export class OrderPaymentsService {
 
     const payment = await this.getPaymentOrThrow(id);
     const caller = await this.callerContextService.resolve(requestUserId);
-    if (caller.customerProfileId === null || caller.customerProfileId !== payment.order.customer.id) {
+    if (
+      caller.customerProfileId === null ||
+      caller.customerProfileId !== payment.order.customer.id
+    ) {
       throw appForbidden('Anda tidak berhak mengubah pembayaran ini');
     }
     if (CLOSED_ORDER_STATUSES.includes(payment.order.status as OrderStatus)) {
@@ -274,8 +291,14 @@ export class OrderPaymentsService {
         'Pesanan ini sudah ditutup, bukti pembayaran tidak dapat dikirim lagi',
       );
     }
-    this.assertPaymentTransition(payment.status, OrderPaymentStatus.WAITING_VERIFICATION);
-    assertValidUpload(file, { allowedMimeTypes: PAYMENT_PROOF_MIME_TYPES, label: 'Bukti pembayaran' });
+    this.assertPaymentTransition(
+      payment.status,
+      OrderPaymentStatus.WAITING_VERIFICATION,
+    );
+    assertValidUpload(file, {
+      allowedMimeTypes: PAYMENT_PROOF_MIME_TYPES,
+      label: 'Bukti pembayaran',
+    });
 
     const actorUserId = requestUserId !== null ? String(requestUserId) : null;
 
@@ -376,7 +399,13 @@ export class OrderPaymentsService {
         );
       }
 
-      await this.reviewLatestProof(manager, payment.id, OrderPaymentStatus.PAID, null, actorUserId);
+      await this.reviewLatestProof(
+        manager,
+        payment.id,
+        OrderPaymentStatus.PAID,
+        null,
+        actorUserId,
+      );
 
       const orderResult = await manager.update(
         Order,
@@ -417,7 +446,11 @@ export class OrderPaymentsService {
   //========================================================================================
 
   //=========================== TOLAK PEMBAYARAN (vendor pemilik order / admin) — "minta upload ulang" ======================================
-  async reject(id: string, dto: RejectOrderPaymentDto, requestUserId: number | null) {
+  async reject(
+    id: string,
+    dto: RejectOrderPaymentDto,
+    requestUserId: number | null,
+  ) {
     const payment = await this.getPaymentOrThrow(id);
     const caller = await this.callerContextService.resolve(requestUserId);
     this.assertCanReview(payment, caller);
@@ -469,9 +502,13 @@ export class OrderPaymentsService {
 
   //============================ HELPER: VALIDASI TRANSISI STATUS (ORDER_PAYMENT_STATUS_TRANSITIONS) ==============================
   private assertPaymentTransition(from: string, to: OrderPaymentStatus): void {
-    const allowed = ORDER_PAYMENT_STATUS_TRANSITIONS[from as OrderPaymentStatus] ?? [];
+    const allowed =
+      ORDER_PAYMENT_STATUS_TRANSITIONS[from as OrderPaymentStatus] ?? [];
     if (!allowed.includes(to)) {
-      if (from === (OrderPaymentStatus.PAID as string) || from === (to as string)) {
+      if (
+        from === (OrderPaymentStatus.PAID as string) ||
+        from === (to as string)
+      ) {
         throw appConflict(
           AppErrorCode.PAYMENT_ALREADY_PROCESSED,
           'Pembayaran ini sudah diproses sebelumnya',
@@ -489,8 +526,10 @@ export class OrderPaymentsService {
   // Lihat: customer pemilik order, vendor penerima order, atau admin.
   private assertCanView(payment: OrderPayment, caller: CallerContext): void {
     const isOwner =
-      (caller.customerProfileId !== null && caller.customerProfileId === payment.order.customer.id) ||
-      (caller.vendorProfileId !== null && caller.vendorProfileId === payment.order.vendor.id);
+      (caller.customerProfileId !== null &&
+        caller.customerProfileId === payment.order.customer.id) ||
+      (caller.vendorProfileId !== null &&
+        caller.vendorProfileId === payment.order.vendor.id);
     if (!isOwner && !caller.isAdmin) {
       throw appForbidden('Anda tidak berhak mengakses pembayaran ini');
     }
@@ -499,9 +538,12 @@ export class OrderPaymentsService {
   // Verifikasi/tolak: vendor penerima order (uang masuk ke rekeningnya) atau admin.
   private assertCanReview(payment: OrderPayment, caller: CallerContext): void {
     const isVendorOwner =
-      caller.vendorProfileId !== null && caller.vendorProfileId === payment.order.vendor.id;
+      caller.vendorProfileId !== null &&
+      caller.vendorProfileId === payment.order.vendor.id;
     if (!isVendorOwner && !caller.isAdmin) {
-      throw appForbidden('Hanya vendor penerima pesanan atau admin yang dapat memeriksa pembayaran ini');
+      throw appForbidden(
+        'Hanya vendor penerima pesanan atau admin yang dapat memeriksa pembayaran ini',
+      );
     }
   }
   //========================================================================================
@@ -607,5 +649,4 @@ export class OrderPaymentsService {
 
     return payment;
   }
-
 }

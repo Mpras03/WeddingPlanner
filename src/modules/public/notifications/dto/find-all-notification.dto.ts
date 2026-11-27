@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 // Query string selalu berupa string ("true"/"false"), jadi di-parse dulu ke boolean asli sebelum
 // divalidasi — @Type(() => Boolean) TIDAK dipakai karena Boolean("false") bernilai true di JS.
@@ -15,7 +15,8 @@ function parseBooleanQuery({ value }: { value: unknown }): unknown {
 
 export class FindAllNotificationDto {
   @ApiPropertyOptional({
-    description: 'Filter berdasarkan status baca (true = sudah dibaca, false = belum dibaca)',
+    description:
+      'Filter berdasarkan status baca (true = sudah dibaca, false = belum dibaca)',
     example: false,
   })
   @IsOptional()
@@ -35,7 +36,7 @@ export class FindAllNotificationDto {
   pageNumber?: number = 1;
 
   @ApiPropertyOptional({
-    description: 'Jumlah data per halaman',
+    description: 'Jumlah data per halaman (maks 100)',
     example: 10,
     default: 10,
   })
@@ -43,5 +44,6 @@ export class FindAllNotificationDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   pageSize?: number = 10;
 }

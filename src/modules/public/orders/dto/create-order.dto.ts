@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { OrderPaymentType } from '../order-status.enum';
@@ -24,7 +25,9 @@ export class CreateOrderDto {
   vendorProductId: number;
 
   @ApiProperty({ description: 'Tanggal acara', example: '2027-06-20' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'eventDate harus berformat YYYY-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'eventDate harus berformat YYYY-MM-DD',
+  })
   @IsDateString({ strict: true })
   eventDate: string;
 
@@ -34,6 +37,8 @@ export class CreateOrderDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(500)
+  @MaxLength(500)
   eventLocation: string;
 
   @ApiPropertyOptional({ description: 'Jumlah tamu', example: 250 })
@@ -48,6 +53,7 @@ export class CreateOrderDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 
   @ApiProperty({

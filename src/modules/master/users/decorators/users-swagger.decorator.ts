@@ -6,6 +6,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiQuery,
 } from '@nestjs/swagger';
 
@@ -107,7 +108,11 @@ export function ApiGetUserById() {
 
 export function ApiCreateUser() {
   return applyDecorators(
-    ApiOperation({ summary: 'Create User' }),
+    ApiOperation({
+      summary: 'Create User',
+      description:
+        'Khusus admin. Password plaintext wajib memenuhi kebijakan (min 8 karakter, 1 huruf besar, 1 angka, 1 simbol; maks 72 byte) dan disimpan sebagai bcrypt. Akun yang dibuat admin langsung berstatus email terverifikasi.',
+    }),
     ApiCreatedResponse({
       description: 'Berhasil membuat user baru',
       schema: {
@@ -146,7 +151,15 @@ export function ApiCreateUser() {
 
 export function ApiUpdateUser() {
   return applyDecorators(
-    ApiOperation({ summary: 'Update User' }),
+    ApiOperation({
+      summary: 'Update User',
+      description:
+        'User biasa hanya boleh mengubah data profil akunnya sendiri (fullname, phoneNumber). Mengubah password, email, atau status aktif hanya boleh dilakukan admin (403 untuk user biasa); ganti password mandiri lewat alur lupa password.',
+    }),
+    ApiForbiddenResponse({
+      description:
+        'User biasa mencoba mengubah password / email / status aktif, atau mengubah akun user lain',
+    }),
     ApiOkResponse({
       description: 'Berhasil mengupdate data user',
       schema: {

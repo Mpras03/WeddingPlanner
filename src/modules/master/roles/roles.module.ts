@@ -6,11 +6,8 @@ import { Role } from './entities/role.entity';
 import { CallerContextModule } from '../../../common/auth/caller-context.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Role]),
-    CallerContextModule,
-  ],
+  imports: [TypeOrmModule.forFeature([Role]), CallerContextModule],
   providers: [RolesService],
-  controllers: [RolesController]
+  controllers: [RolesController],
 })
 export class RolesModule {}

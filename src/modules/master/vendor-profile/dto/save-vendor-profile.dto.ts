@@ -11,6 +11,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -129,6 +130,7 @@ export class SaveVendorProfileDto {
   @ApiPropertyOptional({ example: 'Jl. Sudirman No. 45' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   businessAddress?: string;
 
   @ApiPropertyOptional({ example: 'Jakarta' })
@@ -160,11 +162,13 @@ export class SaveVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   description?: string;
 
   @ApiPropertyOptional({ example: 'Jabodetabek' })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   serviceArea?: string;
 
   @ApiPropertyOptional({
@@ -173,6 +177,8 @@ export class SaveVendorProfileDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(2048)
+  @IsUrl({ protocols: ['https'], require_protocol: true })
   logoUrl?: string;
 
   @ApiPropertyOptional({
@@ -185,6 +191,8 @@ export class SaveVendorProfileDto {
   @Transform(parseIfJsonString)
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(50)
+  @MaxLength(100, { each: true })
   categories?: string[];
 
   @ApiPropertyOptional({

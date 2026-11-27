@@ -8,7 +8,10 @@ import { UpdateVerificationDocumentDto } from './dto/update-verification-documen
 import { FindAllVerificationDocumentDto } from './dto/find-all-verification-document.dto';
 import { Status } from '../../../common/enums/status.enum';
 import { AttachmentService } from '../attachment/attachment.service';
-import { assertValidUpload, IMAGE_OR_PDF_MIME_TYPES } from '../../../common/upload/upload-validation';
+import {
+  assertValidUpload,
+  IMAGE_OR_PDF_MIME_TYPES,
+} from '../../../common/upload/upload-validation';
 import { CallerContextService } from '../../../common/auth/caller-context.service';
 import { appForbidden } from '../../../common/errors/app-error';
 
@@ -48,7 +51,10 @@ export class VerificationDocumentsService {
   //========================================================================================
 
   //=========================== GET VERIFICATION DOCUMENT BY ID ======================================
-  async findOne(id: string, requestUserId: number | null): Promise<VerificationDocument> {
+  async findOne(
+    id: string,
+    requestUserId: number | null,
+  ): Promise<VerificationDocument> {
     const document = await this.getDocumentOrThrow(id);
     await this.callerContextService.assertSelfOrAdmin(
       document.user.id,
@@ -67,7 +73,10 @@ export class VerificationDocumentsService {
     actorUserId: string | null,
   ): Promise<VerificationDocument> {
     if (file) {
-      assertValidUpload(file, { allowedMimeTypes: IMAGE_OR_PDF_MIME_TYPES, label: 'Dokumen verifikasi' });
+      assertValidUpload(file, {
+        allowedMimeTypes: IMAGE_OR_PDF_MIME_TYPES,
+        label: 'Dokumen verifikasi',
+      });
     }
     const user = await this.getUserOrThrow(userId);
 
@@ -111,9 +120,15 @@ export class VerificationDocumentsService {
       'Anda tidak berhak mengakses dokumen verifikasi milik user lain',
     );
     // Status & alasan tolak adalah hasil review admin — pemilik dokumen tidak boleh menyetujui dokumennya sendiri.
-    const isReviewChange = dto.status !== undefined || dto.rejectReason !== undefined;
-    if (isReviewChange && !(await this.callerContextService.resolve(requestUserId)).isAdmin) {
-      throw appForbidden('Status verifikasi dokumen hanya dapat diubah oleh admin');
+    const isReviewChange =
+      dto.status !== undefined || dto.rejectReason !== undefined;
+    if (
+      isReviewChange &&
+      !(await this.callerContextService.resolve(requestUserId)).isAdmin
+    ) {
+      throw appForbidden(
+        'Status verifikasi dokumen hanya dapat diubah oleh admin',
+      );
     }
 
     Object.assign(document, dto);

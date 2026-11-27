@@ -45,7 +45,10 @@ export class BankAccountsService {
   //========================================================================================
 
   //=========================== GET BANK ACCOUNT BY ID ======================================
-  async findOne(id: string, requestUserId: number | null): Promise<BankAccount> {
+  async findOne(
+    id: string,
+    requestUserId: number | null,
+  ): Promise<BankAccount> {
     const bankAccount = await this.getBankAccountOrThrow(id);
     await this.callerContextService.assertSelfOrAdmin(
       bankAccount.user.id,

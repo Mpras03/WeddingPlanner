@@ -9,7 +9,10 @@ import {
   ApiForbiddenResponse,
   ApiConflictResponse,
 } from '@nestjs/swagger';
-import { OrderPaymentInstallment, OrderPaymentStatus } from '../order-payment.enum';
+import {
+  OrderPaymentInstallment,
+  OrderPaymentStatus,
+} from '../order-payment.enum';
 
 const sampleOrderPayment = {
   id: '1',
@@ -63,7 +66,8 @@ const sampleAggregatedOrderPayment = {
 };
 
 const forbiddenPaymentResponse = ApiForbiddenResponse({
-  description: 'Caller bukan pemilik pembayaran (customer/vendor order ini) atau admin',
+  description:
+    'Caller bukan pemilik pembayaran (customer/vendor order ini) atau admin',
   schema: {
     example: {
       statusCode: 403,
@@ -75,7 +79,8 @@ const forbiddenPaymentResponse = ApiForbiddenResponse({
 });
 
 const alreadyProcessedPaymentResponse = ApiConflictResponse({
-  description: 'Pembayaran sudah diproses sebelumnya (klik ganda / diproses user lain)',
+  description:
+    'Pembayaran sudah diproses sebelumnya (klik ganda / diproses user lain)',
   schema: {
     example: {
       statusCode: 409,
@@ -142,7 +147,8 @@ export function ApiFindAllOrderPayment() {
       example: 10,
     }),
     ApiOkResponse({
-      description: 'Berhasil mengambil semua data order payment dengan pagination',
+      description:
+        'Berhasil mengambil semua data order payment dengan pagination',
       schema: {
         example: {
           statusCode: 200,

@@ -39,7 +39,12 @@ export class Notification {
   // Referensi polimorfik ke entitas pemicu (orders, order_payments, vendor_profiles, dst) — mengikuti
   // pola yang sama dengan Attachment.referenceTable/referenceId, supaya menambah sumber notifikasi
   // baru di masa depan tidak perlu kolom FK baru tiap kali.
-  @Column({ name: 'reference_table', type: 'varchar', length: 50, nullable: true })
+  @Column({
+    name: 'reference_table',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
   referenceTable: string | null;
 
   @Column({

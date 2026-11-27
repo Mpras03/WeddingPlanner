@@ -169,7 +169,8 @@ export function ApiGetAllVendorProfile() {
       name: 'filter',
       required: false,
       type: String,
-      description: 'Filter berdasarkan businessName, ownerName, city, atau province',
+      description:
+        'Filter berdasarkan businessName, ownerName, city, atau province',
       example: '',
     }),
     ApiQuery({
@@ -187,7 +188,8 @@ export function ApiGetAllVendorProfile() {
       example: 10,
     }),
     ApiOkResponse({
-      description: 'Berhasil mengambil semua data vendor profile dengan pagination',
+      description:
+        'Berhasil mengambil semua data vendor profile dengan pagination',
       schema: {
         example: {
           statusCode: 200,
@@ -212,7 +214,8 @@ export function ApiGetVendorProfileById() {
         example: {
           statusCode: 403,
           error: 'Forbidden',
-          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          message:
+            'Anda tidak berhak mengakses atau mengubah vendor profile ini',
           code: 'FORBIDDEN_RESOURCE',
         },
       },
@@ -253,7 +256,8 @@ export function ApiGetVendorProfileByUserId() {
         example: {
           statusCode: 403,
           error: 'Forbidden',
-          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          message:
+            'Anda tidak berhak mengakses atau mengubah vendor profile ini',
           code: 'FORBIDDEN_RESOURCE',
         },
       },
@@ -294,12 +298,17 @@ export function ApiCreateVendorProfile() {
         example: {
           statusCode: 403,
           error: 'Forbidden',
-          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          message:
+            'Anda tidak berhak mengakses atau mengubah vendor profile ini',
           code: 'FORBIDDEN_RESOURCE',
         },
       },
     }),
-    ApiOperation({ summary: 'Create Vendor Profile' }),
+    ApiOperation({
+      summary: 'Create Vendor Profile',
+      description:
+        'Field status, isVerified, dan active dari body HANYA dihormati untuk admin. Untuk selain admin profil selalu dibuat sebagai DRAFT dan belum terverifikasi; verifikasi hanya lewat alur submit lalu verifikasi admin.',
+    }),
     ApiCreatedResponse({
       description: 'Berhasil membuat vendor profile baru',
       schema: {
@@ -341,7 +350,8 @@ export function ApiUpdateVendorProfile() {
         example: {
           statusCode: 403,
           error: 'Forbidden',
-          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          message:
+            'Anda tidak berhak mengakses atau mengubah vendor profile ini',
           code: 'FORBIDDEN_RESOURCE',
         },
       },
@@ -349,7 +359,7 @@ export function ApiUpdateVendorProfile() {
     ApiOperation({
       summary: 'Update Vendor Profile',
       description:
-        'Pure update data vendor profile (kategori, portofolio, kontak, rekening utama, dokumen verifikasi) tanpa mengubah status — mirip mekanisme save-draft, tapi hanya untuk profile yang sudah ada (dicari lewat :id) dan tidak melakukan upsert.',
+        'Pure update data vendor profile (kategori, portofolio, kontak, rekening utama, dokumen verifikasi) — mirip mekanisme save-draft, tapi hanya untuk profile yang sudah ada (dicari lewat :id) dan tidak melakukan upsert. Field active hanya dihormati untuk admin. Bila vendor berstatus VERIFIED mengubah rekening utama, nama bisnis, atau menambah dokumen verifikasi, status otomatis kembali ke PENDING_VERIFICATION (isVerified=false) dan admin diberi notifikasi untuk verifikasi ulang.',
     }),
     ApiBody({
       schema: {
@@ -394,7 +404,8 @@ export function ApiDeleteVendorProfile() {
         example: {
           statusCode: 403,
           error: 'Forbidden',
-          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          message:
+            'Anda tidak berhak mengakses atau mengubah vendor profile ini',
           code: 'FORBIDDEN_RESOURCE',
         },
       },
@@ -422,7 +433,8 @@ export function ApiSaveDraftVendorProfile() {
         example: {
           statusCode: 403,
           error: 'Forbidden',
-          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          message:
+            'Anda tidak berhak mengakses atau mengubah vendor profile ini',
           code: 'FORBIDDEN_RESOURCE',
         },
       },
@@ -464,7 +476,8 @@ export function ApiSubmitVendorProfile() {
         example: {
           statusCode: 403,
           error: 'Forbidden',
-          message: 'Anda tidak berhak mengakses atau mengubah vendor profile ini',
+          message:
+            'Anda tidak berhak mengakses atau mengubah vendor profile ini',
           code: 'FORBIDDEN_RESOURCE',
         },
       },
@@ -522,7 +535,11 @@ export function ApiVerifyVendorProfile() {
         example: {
           statusCode: 200,
           message: 'Success Verify Vendor Profile',
-          data: { ...sampleAggregatedVendorProfile, status: 3, isVerified: true },
+          data: {
+            ...sampleAggregatedVendorProfile,
+            status: 3,
+            isVerified: true,
+          },
         },
       },
     }),
@@ -572,7 +589,10 @@ export function ApiRejectVendorProfile() {
         type: 'object',
         required: ['rejectReason'],
         properties: {
-          rejectReason: { type: 'string', example: 'Dokumen legalitas belum lengkap' },
+          rejectReason: {
+            type: 'string',
+            example: 'Dokumen legalitas belum lengkap',
+          },
         },
       },
     }),
@@ -630,7 +650,8 @@ export function ApiGetVendorStore() {
           data: {
             id: 3,
             businessName: 'Kencana Wedding Organizer',
-            description: 'Wedding organizer berpengalaman 10 tahun di Jabodetabek',
+            description:
+              'Wedding organizer berpengalaman 10 tahun di Jabodetabek',
             city: 'Jakarta Selatan',
             province: 'DKI Jakarta',
             serviceArea: 'Jabodetabek',
@@ -640,7 +661,12 @@ export function ApiGetVendorStore() {
             logoAttachmentId: '31',
             portfolioAttachmentIds: ['32', '33'],
             joinedAt: '2026-06-01T08:00:00.000Z',
-            stats: { productCount: 4, averageRating: 4.8, reviewCount: 25, soldCount: 40 },
+            stats: {
+              productCount: 4,
+              averageRating: 4.8,
+              reviewCount: 25,
+              soldCount: 40,
+            },
             ratingBreakdown: { 1: 0, 2: 0, 3: 1, 4: 3, 5: 21 },
           },
         },

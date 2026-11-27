@@ -7,9 +7,13 @@ describe('CustomerProfileController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CustomerProfileController],
-    }).compile();
+    })
+      .useMocker(() => ({}))
+      .compile();
 
-    controller = module.get<CustomerProfileController>(CustomerProfileController);
+    controller = module.get<CustomerProfileController>(
+      CustomerProfileController,
+    );
   });
 
   it('should be defined', () => {

@@ -4,7 +4,8 @@ import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
 export class FindAllVendorProductReviewDto {
   @ApiPropertyOptional({
-    description: 'Filter berdasarkan id vendor product yang diulas (untuk tampilan detail produk)',
+    description:
+      'Filter berdasarkan id vendor product yang diulas (untuk tampilan detail produk)',
     example: 1,
   })
   @IsOptional()
@@ -39,7 +40,10 @@ export class FindAllVendorProductReviewDto {
   @IsInt()
   orderId?: number;
 
-  @ApiPropertyOptional({ description: 'Filter berdasarkan rating persis (1-5)', example: 5 })
+  @ApiPropertyOptional({
+    description: 'Filter berdasarkan rating persis (1-5)',
+    example: 5,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -59,7 +63,7 @@ export class FindAllVendorProductReviewDto {
   pageNumber?: number = 1;
 
   @ApiPropertyOptional({
-    description: 'Jumlah data per halaman',
+    description: 'Jumlah data per halaman (maks 100)',
     example: 10,
     default: 10,
   })
@@ -67,5 +71,6 @@ export class FindAllVendorProductReviewDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   pageSize?: number = 10;
 }

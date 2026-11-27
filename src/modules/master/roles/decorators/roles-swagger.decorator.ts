@@ -4,9 +4,24 @@ import { ApiOperation, ApiQuery, ApiResponse } from '@nestjs/swagger';
 export function ApiFindAllRole() {
   return applyDecorators(
     ApiOperation({ summary: 'Get All Role (Pagination)' }),
-    ApiQuery({ name: 'filter', required: false, example: 'admin', description: 'Filter berdasarkan nama role' }),
-    ApiQuery({ name: 'pageNumber', required: false, example: 1, description: 'Halaman yang ditampilkan' }),
-    ApiQuery({ name: 'pageSize', required: false, example: 10, description: 'Jumlah data per halaman' }),
+    ApiQuery({
+      name: 'filter',
+      required: false,
+      example: 'admin',
+      description: 'Filter berdasarkan nama role',
+    }),
+    ApiQuery({
+      name: 'pageNumber',
+      required: false,
+      example: 1,
+      description: 'Halaman yang ditampilkan',
+    }),
+    ApiQuery({
+      name: 'pageSize',
+      required: false,
+      example: 10,
+      description: 'Jumlah data per halaman',
+    }),
     ApiResponse({
       status: 200,
       description: 'Success Get All Role',

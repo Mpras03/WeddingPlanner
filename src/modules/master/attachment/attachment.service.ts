@@ -35,6 +35,7 @@ export class AttachmentService {
     const { storedName, storagePath } = await this.storageProvider.save({
       buffer: file.buffer,
       originalName: file.originalname,
+      mimeType: file.mimetype,
       referenceTable: dto.referenceTable,
       referenceId: dto.referenceId,
     });

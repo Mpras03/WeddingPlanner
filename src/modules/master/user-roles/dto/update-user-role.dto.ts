@@ -3,7 +3,8 @@ import { IsBoolean, IsInt, IsOptional } from 'class-validator';
 
 export class UpdateUserRoleDto {
   @ApiPropertyOptional({
-    description: 'Id user baru, jika ingin memindahkan assignment role ini ke user lain',
+    description:
+      'Id user baru, jika ingin memindahkan assignment role ini ke user lain',
     example: 2,
   })
   @IsOptional()
@@ -19,7 +20,8 @@ export class UpdateUserRoleDto {
   roleId?: number;
 
   @ApiPropertyOptional({
-    description: 'Apakah role ini menjadi role utama (primary) untuk user tersebut. Jika true, role primary lain milik user tersebut otomatis di-unset.',
+    description:
+      'Apakah role ini menjadi role utama (primary) untuk user tersebut. Jika true, role primary lain milik user tersebut otomatis di-unset.',
     example: true,
   })
   @IsOptional()

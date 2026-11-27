@@ -5,6 +5,8 @@ export const STORAGE_PROVIDER = 'STORAGE_PROVIDER';
 export interface SaveFileParams {
   buffer: Buffer;
   originalName: string;
+  // mimetype yang sudah divalidasi — dipakai menentukan ekstensi file tersimpan (bukan originalname dari klien)
+  mimeType?: string;
   referenceTable: string;
   referenceId: number;
 }
